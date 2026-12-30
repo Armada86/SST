@@ -39,6 +39,13 @@ corner points of the solids, so treat them as approximate.
 | Shooter mouth height | about 0.65 m (low), 1.91 m (high) |
 | Player circle radius | 2.15 to 2.25 m |
 
+## Inside a tower
+
+Balls ride the conveyor around the machine to the towers. At each tower they
+drop into the rings of a vertical conveyor, which carries them up and tips them
+onto the top of a spiral wire track. That one spiral holds the balls and feeds
+both shooters.
+
 ## One ball, as the player sees it
 
 1. The frame around the shooter's tower panel lights red and a siren sounds.
