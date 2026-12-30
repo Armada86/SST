@@ -68,7 +68,7 @@ function createView3D(ctx) {
     ctx.fillText(text, x, y);
   }
 
-  function drawWall(lit, playerDepth) {
+  function drawWall(lit, playerDepth, aimed) {
     const items = [];
     for (let column = 0; column < 28; column++) {
       const p = polar(PITCH, angleOf(column));
@@ -116,6 +116,18 @@ function createView3D(ctx) {
           ctx.globalAlpha *= 0.28;
           ctx.fillStyle = glow.colour;
           ctx.fill();
+          ctx.restore();
+        }
+      }
+      if (column === aimed) {  // where the HIGH and LOW buttons will kick
+        const mark = clip(wallQuad(column, LEVELS.low[0], LEVELS.high[1], COLUMN * 0.02));
+        if (mark.length > 2) {
+          ctx.save();
+          ctx.setLineDash([12, 9]);
+          path(mark);
+          ctx.strokeStyle = "#ffe14d";
+          ctx.lineWidth = 4;
+          ctx.stroke();
           ctx.restore();
         }
       }
@@ -177,7 +189,7 @@ function createView3D(ctx) {
     ctx.fill();
   }
 
-  function draw({ player, yaw, ball, lit, outside }) {
+  function draw({ player, yaw, ball, lit, outside, aimed }) {
     aim(player, yaw);
     const sky = ctx.createLinearGradient(0, 0, 0, VIEW.horizon);
     sky.addColorStop(0, "#0d151c");
@@ -190,7 +202,7 @@ function createView3D(ctx) {
     ctx.textBaseline = "middle";
     disc(PITCH, "#2f8f3a");
     disc(CIRCLE, null, "#eef6ee", 4);
-    drawWall(lit, VIEW.back);
+    drawWall(lit, VIEW.back, aimed);
     // Far things first. A held ball is always shown, even behind the player.
     const behind = ball && !ball.held && toCamera(ball.x, ball.y, 0)[2] > VIEW.back;
     if (ball && behind) drawBall(ball);

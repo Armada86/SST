@@ -15,3 +15,37 @@ canvas { border-radius: 10px; }
 canvas:focus-visible { outline: 3px solid #c8481f; }
 .sst p { font-size: 13px; opacity: .75; text-align: center; }
 @media (max-width: 520px) { .hud { grid-template-columns: repeat(4, 1fr); } }
+
+.stage { position: relative; }
+.pad, .acts { display: none; }
+.sst p.touch { display: none; }
+@media (pointer: coarse) { .sst p.touch { display: block; } .sst p.mouse { display: none; } }
+
+/* Phone full screen: the pitch fills it and everything else floats on top. */
+.sst.full { position: fixed; inset: 0 auto auto 0; margin: 0; padding: 0; border: 0;
+  max-width: none; max-height: none; overflow: hidden; background: #0d151c; color: #fff;
+  transform-origin: top left; z-index: 1000000; touch-action: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sst.full .stage { position: absolute; inset: 0; }
+.sst.full canvas { width: 100%; height: 100%; border-radius: 0; outline: none; }
+.sst.full p { display: none; }
+.sst.full .hud { position: absolute; z-index: 2; top: 6px; left: 8px; display: flex; gap: 3px;
+  pointer-events: none; font-size: 10px; }
+.sst.full .hud div { min-width: 46px; opacity: .9; padding: 2px 4px; }
+.sst.full .hud b { font-size: 15px; }
+.sst.full .buttons { position: absolute; z-index: 2; top: 56px; left: 8px; margin: 0; }
+.sst.full .buttons button { flex: none; min-height: 34px; padding: 0 10px; font-size: 12px;
+  background: rgba(255,255,255,.85); }
+.sst.full .buttons button:disabled { display: none; }
+.sst.full .pad { display: block; position: absolute; left: 95px; top: calc(100% - 95px);
+  width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; pointer-events: none;
+  background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.45); }
+.sst.full .pad i { position: absolute; left: 33px; top: 33px; width: 50px; height: 50px;
+  border-radius: 50%; background: rgba(255,255,255,.75); }
+.sst.full .acts { display: block; }
+.sst.full.top .acts { display: none; }
+.acts button { position: absolute; width: 78px; height: 78px; border-radius: 50%; touch-action: none;
+  border: 3px solid rgba(255,255,255,.8); color: #fff; font: 800 15px system-ui, sans-serif; }
+.acts button:active { transform: scale(.93); }
+.acts [data-f="high"] { right: 22px; bottom: 112px; background: rgba(200,72,31,.85); }
+.acts [data-f="low"] { right: 104px; bottom: 26px; background: rgba(20,33,43,.85); }

@@ -14,8 +14,18 @@
     <button data-f="stop">Stop</button>
     <button data-f="view">Top view</button>
     <button data-f="sound">Sound on</button>
+    <button data-f="full" hidden>Full screen</button>
   </div>
-  <canvas width="800" height="650" tabindex="0" aria-label="The training pitch"></canvas>
-  <p>Tap the pitch (or use the arrow keys) to move to the ball. Tap a window, or one on the
+  <div class="stage">
+    <canvas width="800" height="650" tabindex="0" aria-label="The training pitch"></canvas>
+    <div class="pad" data-f="pad"><i data-f="knob"></i></div>
+    <div class="acts">
+      <button data-f="high">HIGH</button>
+      <button data-f="low">LOW</button>
+    </div>
+  </div>
+  <p class="touch">On a phone, Start opens full screen. Left thumb: move. Right thumb: drag to
+     turn, then HIGH or LOW kicks at the marked window.</p>
+  <p class="mouse">Tap the pitch (or use the arrow keys) to move to the ball. Tap a window, or one on the
      small map, to kick. Drag sideways (or Q and E) to turn. Leaving the circle is offside.</p>
 </div>

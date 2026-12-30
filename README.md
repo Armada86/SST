@@ -14,6 +14,9 @@ lights red and passes, then a window lights green and then purple.
 - Move to the ball: tap the pitch, or use the arrow keys or WASD.
 - Turn: drag sideways, or Q and E. An arrow points to a lit window out of sight.
 - Kick: tap a window, on the wall or on the map. Space pauses.
+- On a phone, Start opens a full-screen landscape mode: a joystick under the left
+  thumb; the right thumb drags to turn and presses HIGH or LOW to kick at the
+  window marked in yellow.
 - Green goal 10 points, purple goal 5, each offside -5 (leaving the circle,
   once per ball). The score never goes below zero.
 

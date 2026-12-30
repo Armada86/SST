@@ -7,7 +7,8 @@ const REACH = CIRCLE * 0.2, WALK = CIRCLE * 1.8, KICK_SECONDS = 0.45;
 const PASS_SECONDS = { 1: 2.2, 2: 1.8, 3: 1.4, 4: 1.1 };
 const COLOURS = { green: "#22e04a", purple: "#b04cff", red: "#ff3b30", white: "#ffffff" };
 const MAP = { x: 712, y: 88, scale: 0.2 };  // the small top view inside the 3D view
-const HALF_VIEW = Math.atan(400 / 720), BALL_REST = 0.13;
+const BALL_REST = 0.13, STICK = 55;  // joystick travel in CSS pixels
+const halfView = () => Math.atan(VIEW.width / 2 / VIEW.focal);
 
 const angleOf = (column) => -Math.PI / 2 - column * COLUMN;
 const polar = (r, a) => ({ x: MID + r * Math.cos(a), y: MID + r * Math.sin(a) });
@@ -51,6 +52,8 @@ function createGame(root, data, send) {
   const engine = createEngine(cfg);
   const view3d = createView3D(ctx);
   let is3d = true, yaw = -Math.PI / 2, yawGoal = null, press = null;
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  let full = false, turned = false, stick = null;
   const keys = new Set();
   const player = { x: MID, y: MID, goal: null, face: -Math.PI / 2 };
   let ball = null, seen = 0, frame = 0, last = null, sent = false, muted = false;
@@ -125,11 +128,16 @@ function createGame(root, data, send) {
   function movePlayer(dt) {
     let dx = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
     let dy = (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0);
+    let push = 1;  // the joystick can also walk slowly
+    if (stick && (stick.x || stick.y)) {
+      [dx, dy] = [stick.x, stick.y];
+      push = Math.min(1, Math.hypot(dx, dy));
+    }
     if (is3d && (dx || dy)) {  // arrows follow the way the camera looks
       const c = Math.cos(yaw + Math.PI / 2), sn = Math.sin(yaw + Math.PI / 2);
       [dx, dy] = [dx * c - dy * sn, dx * sn + dy * c];
     }
-    let step = WALK * dt;
+    let step = WALK * dt * push;
     if (dx || dy) player.goal = null;
     else if (player.goal) {
       dx = player.goal.x - player.x;
@@ -285,23 +293,31 @@ function createGame(root, data, send) {
     const lit = litCells()[0];
     if (!lit || engine.phase === "flashing") return null;
     const by = view3d.bearing(lit.cell, yaw);
-    return Math.abs(by) > HALF_VIEW ? { side: Math.sign(by), by, colour: lit.colour } : null;
+    return Math.abs(by) > halfView() ? { side: Math.sign(by), by, colour: lit.colour } : null;
   }
 
   function draw() {
+    // Full screen takes the shape of the phone; otherwise the shape is fixed.
     const height = is3d ? VIEW.height : SIZE;
+    const stage = canvas.parentElement;
+    const aspect = full && stage.clientHeight ? stage.clientWidth / stage.clientHeight : SIZE / height;
+    const width = Math.round(height * aspect);
     if (canvas.height !== height) canvas.height = height;
-    ctx.clearRect(0, 0, SIZE, height);
+    if (canvas.width !== width) canvas.width = width;
+    VIEW.width = is3d ? width : SIZE;
+    MAP.x = width - 88;
+    ctx.clearRect(0, 0, width, height);
     if (is3d) {
       const scene = ball && { x: ball.x, y: ball.y, h: ballHeight(), held: ball.held };
       if (scene?.held) {  // at the player's right foot, where it can be seen
         scene.x = player.x - Math.sin(yaw) * 16;
         scene.y = player.y + Math.cos(yaw) * 16;
       }
-      view3d.draw({ player, yaw, ball: scene, lit: litCells(), outside: isOutside() });
+      view3d.draw({ player, yaw, ball: scene, lit: litCells(), outside: isOutside(),
+                    aimed: full ? aimedColumn() : null });
       const arrow = offScreen();
       if (arrow) {
-        const x = arrow.side < 0 ? 34 : SIZE - 34;
+        const x = arrow.side < 0 ? 34 : width - 34;
         circle(x, VIEW.horizon, 30, "rgba(10,20,15,.85)", arrow.colour, 4);
         ctx.fillStyle = arrow.colour;
         ctx.font = "700 36px system-ui, sans-serif";
@@ -314,24 +330,30 @@ function createGame(root, data, send) {
       drawTop(true);
       ctx.beginPath();
       ctx.moveTo(player.x, player.y);
-      ctx.arc(player.x, player.y, 130, yaw - HALF_VIEW, yaw + HALF_VIEW);
+      ctx.arc(player.x, player.y, 130, yaw - halfView(), yaw + halfView());
       ctx.fillStyle = "rgba(255,255,255,.3)";
       ctx.fill();
       ctx.restore();
-    } else drawTop(false);
+    } else {
+      ctx.save();
+      ctx.translate((width - SIZE) / 2, 0);
+      drawTop(false);
+      ctx.restore();
+    }
 
     if (flash > 0) {
       ctx.fillStyle = `rgba(255,59,48,${flash * 0.6})`;
-      ctx.fillRect(0, 0, SIZE, height);
+      ctx.fillRect(0, 0, width, height);
     }
 
     if (noteFor > 0 || engine.paused) {
       const text = engine.paused ? "Paused" : note;
-      const top = is3d ? 40 : MID - PITCH * 0.62;
+      const top = is3d ? (full ? 130 : 40) : MID - PITCH * 0.62;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = "700 26px system-ui, sans-serif";
-      const w = ctx.measureText(text).width + 36, x = is3d ? Math.min(MID, 620 - w / 2) : MID;
+      const w = ctx.measureText(text).width + 36;
+      const x = is3d ? Math.min(width / 2, width - 180 - w / 2) : width / 2;
       ctx.fillStyle = "rgba(10,20,15,.85)";
       ctx.fillRect(x - w / 2, top, w, 46);
       ctx.fillStyle = "#fff";
@@ -350,6 +372,8 @@ function createGame(root, data, send) {
     $("pause").disabled = !running;
     $("stop").disabled = !running;
     $("pause").textContent = engine.paused ? "Resume" : "Pause";
+    $("full").hidden = !touch && !full;
+    $("full").textContent = full ? "Exit" : "Full screen";
   }
 
   function loop(now) {
@@ -372,22 +396,73 @@ function createGame(root, data, send) {
     frame = requestAnimationFrame(loop);
   }
 
+  // Full screen for phones. A popover sits above everything on the page. Where
+  // the browser cannot turn the screen (iPhone), the game is turned instead.
+  function fit() {
+    if (!full) return;
+    const w = window.innerWidth, h = window.innerHeight;
+    turned = h > w;
+    Object.assign(root.style, {
+      width: `${turned ? h : w}px`, height: `${turned ? w : h}px`,
+      transform: turned ? `translate(${w}px, 0) rotate(90deg)` : "none",
+    });
+  }
+
+  async function setFull(on) {
+    if (on === full) return;
+    full = on;
+    root.classList.toggle("full", on);
+    if (on) {
+      root.setAttribute("popover", "manual");
+      root.showPopover?.();
+      fit();
+      try {
+        await document.documentElement.requestFullscreen();
+        await screen.orientation.lock("landscape");
+      } catch { /* not supported here: fit() already shows it sideways */ }
+    } else {
+      root.hidePopover?.();
+      root.removeAttribute("popover");
+      root.removeAttribute("style");
+      turned = false;
+      stick = null;
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    }
+  }
+  window.addEventListener("resize", fit);
+
   const togglePause = () => { engine.paused = !engine.paused; };
+  const refocus = () => canvas.focus({ preventScroll: true });
   $("start").onclick = () => {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (touch) setFull(true);
     engine.start();
     handleEvents();
-    canvas.focus({ preventScroll: true });
+    refocus();
   };
-  $("pause").onclick = () => { togglePause(); canvas.focus({ preventScroll: true }); };
+  $("pause").onclick = () => { togglePause(); refocus(); };
   $("stop").onclick = () => { engine.stop(); handleEvents(); };
   $("sound").onclick = () => { muted = !muted; $("sound").textContent = muted ? "Sound off" : "Sound on"; };
-
-  const toCanvas = (ev) => {
-    const box = canvas.getBoundingClientRect();
-    return { x: ((ev.clientX - box.left) * canvas.width) / box.width,
-             y: ((ev.clientY - box.top) * canvas.height) / box.height };
+  $("full").onclick = () => {
+    if (full && engine.phase !== "finished" && engine.phase !== "ready") engine.paused = true;
+    setFull(!full);
   };
+  $("view").onclick = () => {
+    is3d = !is3d;
+    $("view").textContent = is3d ? "Top view" : "3D view";
+    root.classList.toggle("top", !is3d);
+    refocus();
+  };
+
+  // Where a touch landed, in the game's own CSS pixels (allowing for the turn).
+  function local(ev) {
+    const stage = canvas.parentElement;
+    if (turned) return { x: ev.clientY, y: window.innerWidth - ev.clientX,
+                         w: window.innerHeight, h: window.innerWidth };
+    const box = stage.getBoundingClientRect();
+    return { x: ev.clientX - box.left, y: ev.clientY - box.top, w: box.width, h: box.height };
+  }
+  const toCanvas = (at) => ({ x: (at.x * canvas.width) / at.w, y: (at.y * canvas.height) / at.h });
 
   function walkTo(spot) {
     if (engine.phase !== "ready" && engine.phase !== "finished") player.goal = spot;
@@ -396,47 +471,95 @@ function createGame(root, data, send) {
   function tapTop({ x, y }) {
     const target = hit(x, y);
     if (target?.window) kick(target.window);
-    else if (!target && dist({ x, y }, { x: MID, y: MID }) < PITCH) walkTo({ x, y });
+    else if (!target && !full && dist({ x, y }, { x: MID, y: MID }) < PITCH) walkTo({ x, y });
   }
 
   function tap({ x, y }) {
-    if (!is3d) return tapTop({ x, y });
+    if (!is3d) return tapTop({ x: x - (canvas.width - SIZE) / 2, y });
     const onMap = { x: MID + (x - MAP.x) / MAP.scale, y: MID + (y - MAP.y) / MAP.scale };
     if (dist(onMap, { x: MID, y: MID }) <= PITCH + 2 * RING) return tapTop(onMap);
     const arrow = offScreen();
-    if (arrow && Math.hypot(x - (arrow.side < 0 ? 34 : SIZE - 34), y - VIEW.horizon) < 40) {
+    if (arrow && Math.hypot(x - (arrow.side < 0 ? 34 : canvas.width - 34), y - VIEW.horizon) < 40) {
       yawGoal = yaw + arrow.by;
       return;
     }
     const target = view3d.pick(x, y);
     if (target?.window) kick(target.window);
-    else if (target?.spot) walkTo(target.spot);
+    else if (target?.spot && !full) walkTo(target.spot);
   }
 
-  // A tap acts when released; dragging sideways turns the 3D view instead.
+  // The window column straight ahead of the player; null when it is a tower.
+  function aimedColumn() {
+    const px = player.x - MID, py = player.y - MID;
+    const b = px * Math.cos(yaw) + py * Math.sin(yaw);
+    const t = -b + Math.sqrt(b * b - (px * px + py * py - PITCH * PITCH));
+    const angle = Math.atan2(py + Math.sin(yaw) * t, px + Math.cos(yaw) * t);
+    const column = ((Math.round(-(angle + Math.PI / 2) / COLUMN) % 28) + 28) % 28;
+    return column % 7 === 0 ? null : column;
+  }
+
+  function kickAhead(high) {
+    const column = aimedColumn();
+    if (column === null) return say("That is a tower: turn to a window");
+    kick((Math.floor(column / 7) * 6 + (column % 7) - 1) * 2 + (high ? 2 : 1));
+  }
+  for (const [name, high] of [["high", true], ["low", false]]) {
+    $(name).onpointerdown = (ev) => { ev.preventDefault(); if (is3d) kickAhead(high); };
+  }
+
+  // Left thumb: joystick, shown where the thumb lands.
+  const pad = $("pad"), knob = $("knob");
+  function releaseStick() {
+    stick = null;
+    pad.style.left = pad.style.top = "";
+    knob.style.transform = "";
+  }
+  function startStick(ev, at) {
+    stick = { id: ev.pointerId, cx: at.x, cy: at.y, x: 0, y: 0 };
+    pad.style.left = `${at.x}px`;
+    pad.style.top = `${at.y}px`;
+  }
+  function moveStick(at) {
+    let dx = at.x - stick.cx, dy = at.y - stick.cy;
+    const len = Math.hypot(dx, dy);
+    if (len > STICK) { dx *= STICK / len; dy *= STICK / len; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    const still = len < 8;  // a resting thumb does not walk
+    stick.x = still ? 0 : dx / STICK;
+    stick.y = still ? 0 : dy / STICK;
+  }
+
+  // Elsewhere a tap acts when released, and dragging sideways turns the view.
+  // In full screen only the right side does this, so the thumbs do not clash.
   canvas.onpointerdown = (ev) => {
     ev.preventDefault();
-    canvas.focus({ preventScroll: true });
+    refocus();
     canvas.setPointerCapture(ev.pointerId);
-    press = { ...toCanvas(ev), last: toCanvas(ev).x, dragged: false };
+    const at = local(ev), c = toCanvas(at);
+    const onMap = is3d && Math.hypot(c.x - MAP.x, c.y - MAP.y) < 80;
+    if (full && at.x < at.w * 0.45 && !onMap) {
+      if (!stick) startStick(ev, at);
+    } else if (!press) {
+      press = { id: ev.pointerId, ...c, from: at.x, last: at.x, dragged: false };
+    }
   };
   canvas.onpointermove = (ev) => {
-    if (!press || !is3d) return;
-    const { x } = toCanvas(ev);
-    if (Math.abs(x - press.x) > 14) press.dragged = true;
-    if (press.dragged) { yaw -= (x - press.last) * 0.005; yawGoal = null; }
+    if (stick?.id === ev.pointerId) return moveStick(local(ev));
+    if (press?.id !== ev.pointerId || !is3d) return;
+    const { x } = local(ev);
+    if (Math.abs(x - press.from) > 10) press.dragged = true;
+    if (press.dragged) { yaw -= (x - press.last) * 0.008; yawGoal = null; }
     press.last = x;
   };
-  canvas.onpointerup = () => {
-    if (press && !press.dragged) tap(press);
+  canvas.onpointerup = (ev) => {
+    if (stick?.id === ev.pointerId) return releaseStick();
+    if (press?.id !== ev.pointerId) return;
+    if (!press.dragged) tap(press);
     press = null;
   };
-  canvas.onpointercancel = () => { press = null; };
-  $("view").onclick = () => {
-    is3d = !is3d;
-    $("view").textContent = is3d ? "Top view" : "3D view";
-    root.classList.toggle("top", !is3d);
-    canvas.focus({ preventScroll: true });
+  canvas.onpointercancel = (ev) => {
+    if (stick?.id === ev.pointerId) releaseStick();
+    if (press?.id === ev.pointerId) press = null;
   };
 
   const NAMES = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
@@ -450,7 +573,13 @@ function createGame(root, data, send) {
   canvas.onblur = () => keys.clear();
 
   frame = requestAnimationFrame(loop);
-  return { roundId: data.roundId, destroy: () => { cancelAnimationFrame(frame); audio?.close(); } };
+  const destroy = () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("resize", fit);
+    setFull(false);
+    audio?.close();
+  };
+  return { roundId: data.roundId, destroy };
 }
 
 const games = new WeakMap();
