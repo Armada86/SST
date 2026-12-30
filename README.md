@@ -17,6 +17,9 @@ player steps across to trap it.
 - The 3D view uses Three.js (bundled, MIT licence) for the crowd, grass,
   materials, glowing lights, floodlight beams and colour grading. A button
   switches between high and low quality; a slow phone is set to low by itself.
+- Spectators' sounds are made in code (`sst/web/crowd.js`). The advertising
+  boards show brand names listed in `ADS` in `sst/web/view3d.js`; showing a
+  real brand needs that brand's permission.
 - Move to the ball: tap the pitch, or use the arrow keys or WASD.
 - Turn: drag sideways, or Q and E. An arrow points to a lit window out of sight.
 - Kick: tap a window, on the wall or on the map. Space pauses.

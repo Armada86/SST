@@ -147,6 +147,17 @@ function createViewGL(canvas) {
     }
   }, { colour: false });
   const chord = 2 * wall * Math.sin(COLUMN / 2);
+  const boards = new Map(ADS.map(([name, back, ink]) => [name, texture(512, 160, (ctx) => {
+    ctx.fillStyle = back;
+    ctx.fillRect(0, 0, 512, 160);
+    let px = 104;
+    do ctx.font = `italic 900 ${px -= 4}px system-ui, sans-serif`;
+    while (ctx.measureText(name).width > 460);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = ink;
+    ctx.fillText(name, 256, 84);
+  })]));
   const columns = [], glows = new Map(), aims = [];
   const box = (w, h, d, material, x, y, z, parent) => {
     const m = mesh(new T.BoxGeometry(w, h, d), material, parent);
@@ -175,6 +186,10 @@ function createViewGL(canvas) {
     for (const x of [-chord / 2, chord / 2]) box(0.045, 3.6, 0.09, metal, x, 1.8, 0, g);
     for (const y of [0.11, 1.59, 3.08]) box(chord, 0.075, 0.09, metal, 0, y, 0, g);
     box(chord, 0.5, 0.05, white, 0, 3.36, 0, g);
+    if (!tower) {
+      const map = boards.get(adFor(column)[0]);
+      decal(map, chord - 0.07, 0.44, g, { color: 0xdddddd }).position.set(0, 3.36, 0.05);
+    }
     for (const level of ["low", "high"]) {
       const up = level === "high", [h0, h1] = LEVELS[level], y = (h0 + h1) / 2;
       const number = tower ? k * 2 + (up ? 2 : 1) : (k * 6 + (column % 7) - 1) * 2 + (up ? 2 : 1);

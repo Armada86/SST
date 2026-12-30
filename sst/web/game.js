@@ -73,8 +73,9 @@ function createGame(root, data, send) {
   // How the body is moving: where in the step, how hard (0 standing, 1 running)
   // and how far through a kick (1 = not kicking).
   const pose = { stride: 0, run: 0, kick: 1 };
+  let finishedFor = 0;
   let ball = null, seen = 0, frame = 0, last = null, sent = false, muted = false;
-  let note = "", noteFor = 0, flash = 0, clock = 0, audio = null;
+  let note = "", noteFor = 0, flash = 0, clock = 0, audio = null, crowdSound = null;
 
   const say = (text, seconds = 1.5) => { note = text; noteFor = seconds; };
 
@@ -124,8 +125,12 @@ function createGame(root, data, send) {
       if (ev.phase === "goal") {
         const kind = engine.outcomes[engine.ball - 1];
         say(`GOAL!  +${cfg.points[kind]}`); beep(1040, 0.35, "triangle");
+        if (!muted) crowdSound?.cheer(kind === "green" ? 1 : 0.75);
       }
-      if (ev.phase === "miss") { say("Missed"); beep(220, 0.3, "sawtooth"); }
+      if (ev.phase === "miss") {
+        say("Missed"); beep(220, 0.3, "sawtooth");
+        if (!muted) crowdSound?.groan();
+      }
       if (ev.phase === "finished") finish();
     }
   }
@@ -460,6 +465,9 @@ function createGame(root, data, send) {
     }
     draw();
     hud();
+    // The crowd is heard while a round runs, and as the last cheer dies away.
+    if (engine.phase === "finished") finishedFor += dt;
+    crowdSound?.set(muted || engine.paused || engine.phase === "ready" || finishedFor > 3.5 ? 0 : 1);
     frame = requestAnimationFrame(loop);
   }
 
@@ -507,6 +515,8 @@ function createGame(root, data, send) {
   const refocus = () => canvas.focus({ preventScroll: true });
   const start = () => {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume?.();
+    crowdSound = crowdSound || createCrowdSound(audio);
     if (!document.fullscreenElement) askForFullscreen();
     engine.start();
     if (engine.phase === "flashing") say("Get ready", cfg.seconds.flashing);

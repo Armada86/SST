@@ -12,6 +12,14 @@ const SWING_SECONDS = 0.55;  // how long a kicking leg takes to swing and return
 const STANDS = { rows: 12, radius: 12.2, depth: 0.9, base: 0.7, rise: 0.75, parts: 48 };
 const SHIRTS = ["#d94141", "#e8e8e8", "#2f6fd1", "#f2c230", "#7b4fc4", "#2fa36b"];
 const SKINS = ["#f0c7a0", "#c68a63", "#8d5a3b"];
+// The advertising boards above the windows: name, background, lettering. The
+// names are plain text, not the brands' logos; change this list to suit sponsors.
+const ADS = [["ADIDAS", "#111111", "#ffffff"], ["NIKE", "#f4f4f4", "#111111"],
+             ["PUMA", "#c8102e", "#ffffff"], ["UNDER ARMOUR", "#1d1d1d", "#ffffff"],
+             ["NEW BALANCE", "#b5121b", "#ffffff"], ["REEBOK", "#f4f4f4", "#14234b"],
+             ["UMBRO", "#0b3d91", "#ffffff"], ["MIZUNO", "#0a2a6c", "#ffffff"]];
+// Each window column gets the next board; the towers have the club's own badge.
+const adFor = (column) => ADS[(Math.floor(column / 7) * 6 + (column % 7) - 1) % ADS.length];
 
 // The same crowd every time: a simple seeded generator places the people.
 function makeCrowd() {
@@ -278,7 +286,14 @@ function createView3D(ctx) {
         }
       }
       const band = clip(wallQuad(column, LEVELS.high[1] + 0.05, WALL_TOP));
-      if (band.length > 2) { path(band); ctx.fillStyle = "#f5f6f7"; ctx.fill(); ctx.stroke(); }
+      if (band.length > 2) {
+        const [name, back, ink] = tower ? [null, "#f5f6f7"] : adFor(column);
+        path(band);
+        ctx.fillStyle = back;
+        ctx.fill();
+        ctx.stroke();
+        if (name) label(name, column, (LEVELS.high[1] + WALL_TOP) / 2 + 0.02, ink, name.length > 7 ? 0.16 : 0.26);
+      }
     }
     ctx.globalAlpha = 1;
   }
