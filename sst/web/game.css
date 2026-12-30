@@ -1,4 +1,4 @@
-.sst { max-width: min(100%, max(360px, calc(100vh - 250px))); margin: 0 auto; font-family: system-ui, sans-serif; }
+.sst { max-width: min(100%, max(360px, calc((100vh - 250px) * 1.23))); margin: 0 auto; font-family: system-ui, sans-serif; }
 .hud { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-size: 12px; }
 .hud div { background: #14212b; color: #cfd8dc; border-radius: 8px; padding: 4px 2px; }
 .hud b { display: block; font-size: 20px; color: #fff; }
@@ -8,7 +8,10 @@
 .buttons button { flex: 1; min-height: 44px; border-radius: 8px; border: 1px solid #90a4ae;
   background: #fff; color: #14212b; font-size: 15px; font-weight: 600; cursor: pointer; }
 .buttons button:disabled { opacity: .4; cursor: default; }
+.sst.top { max-width: min(100%, max(360px, calc(100vh - 250px))); }
 canvas { display: block; width: 100%; height: auto; touch-action: none; outline: none; }
-canvas:focus-visible { outline: 3px solid #c8481f; border-radius: 50%; }
+canvas { border-radius: 10px; }
+.sst.top canvas { border-radius: 50%; }
+canvas:focus-visible { outline: 3px solid #c8481f; }
 .sst p { font-size: 13px; opacity: .75; text-align: center; }
 @media (max-width: 520px) { .hud { grid-template-columns: repeat(4, 1fr); } }

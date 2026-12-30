@@ -22,6 +22,23 @@ Seen from above, going counter-clockwise:
 
 A moving window steps over the towers.
 
+## Dimensions
+
+Read from the 3D AutoCAD drawing (`FOOTBALL3D_26-10-16.dwg`). The values are
+millimetres although the file's unit setting says inches. They come from the
+corner points of the solids, so treat them as approximate.
+
+| Part | Size |
+| --- | --- |
+| Wall radius (inner face of the window frames) | 6.70 to 6.80 m |
+| Outer radius, with towers | 8.8 m |
+| Wall height | 3.1 m |
+| Columns | 28, each 12.86 degrees (about 1.5 m wide) |
+| Low window opening, height above ground | 0.17 to 1.55 m |
+| High window opening | 1.62 to 3.03 m |
+| Shooter mouth height | about 0.65 m (low), 1.91 m (high) |
+| Player circle radius | 2.15 to 2.25 m |
+
 ## One ball, as the player sees it
 
 1. The frame around the shooter's tower panel lights red and a siren sounds.

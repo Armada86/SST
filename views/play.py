@@ -16,7 +16,7 @@ def game_component():
     read = lambda name: (WEB / name).read_text(encoding="utf-8")
     return st.components.v2.component(
         "sst_game", html=read("game.html"), css=read("game.css"),
-        js=read("engine.js") + read("game.js"),
+        js=read("engine.js") + read("view3d.js") + read("game.js"),
     )
 
 

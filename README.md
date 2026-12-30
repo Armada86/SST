@@ -9,8 +9,11 @@ real machine. It is a Python rewrite of the original Java software.
 towers pass balls (odd = low, even = high). For each ball the shooter's tower
 lights red and passes, then a window lights green and then purple.
 
+- The game opens in a 3D view from behind the player, with a small map. A button
+  switches to the top view.
 - Move to the ball: tap the pitch, or use the arrow keys or WASD.
-- Kick: tap a window. Space pauses.
+- Turn: drag sideways, or Q and E. An arrow points to a lit window out of sight.
+- Kick: tap a window, on the wall or on the map. Space pauses.
 - Green goal 10 points, purple goal 5, each offside -5 (leaving the circle,
   once per ball). The score never goes below zero.
 
@@ -38,7 +41,7 @@ players and levels.
 | File | Contents |
 | --- | --- |
 | `streamlit_app.py`, `views/`, `ui.py` | Dashboard pages |
-| `sst/web/` | The game drawn in the browser |
+| `sst/web/` | The game drawn in the browser (`view3d.js` is the 3D view) |
 | `sst/engine.py` | Round rules: timing, lamps, scoring, offside, moving windows |
 | `sst/planner.py` | Picks the shooter and window for each ball |
 | `sst/game.py` | Sends a round to the browser and scores what comes back |

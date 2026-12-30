@@ -6,6 +6,8 @@ const COLUMN = (Math.PI * 2) / 28;
 const REACH = CIRCLE * 0.2, WALK = CIRCLE * 1.8, KICK_SECONDS = 0.45;
 const PASS_SECONDS = { 1: 2.2, 2: 1.8, 3: 1.4, 4: 1.1 };
 const COLOURS = { green: "#22e04a", purple: "#b04cff", red: "#ff3b30", white: "#ffffff" };
+const MAP = { x: 712, y: 88, scale: 0.2 };  // the small top view inside the 3D view
+const HALF_VIEW = Math.atan(400 / 720), BALL_REST = 0.13;
 
 const angleOf = (column) => -Math.PI / 2 - column * COLUMN;
 const polar = (r, a) => ({ x: MID + r * Math.cos(a), y: MID + r * Math.sin(a) });
@@ -47,6 +49,8 @@ function createGame(root, data, send) {
   const canvas = root.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   const engine = createEngine(cfg);
+  const view3d = createView3D(ctx);
+  let is3d = true, yaw = -Math.PI / 2, yawGoal = null, press = null;
   const keys = new Set();
   const player = { x: MID, y: MID, goal: null, face: -Math.PI / 2 };
   let ball = null, seen = 0, frame = 0, last = null, sent = false, muted = false;
@@ -80,6 +84,7 @@ function createGame(root, data, send) {
     const spread = angleOf(cell.column) + (Math.random() - 0.5) * 1.6;
     ball = { x: from.x, y: from.y, from, to: polar(reach, spread), t: 0,
              time: PASS_SECONDS[shot.speed], high: cell.high };
+    yawGoal = Math.atan2(from.y - player.y, from.x - player.x);  // face the pass
   }
 
   function handleEvents() {
@@ -107,9 +112,23 @@ function createGame(root, data, send) {
     }
   }
 
+  function turn(dt) {
+    const by = (keys.has("turnRight") ? 1 : 0) - (keys.has("turnLeft") ? 1 : 0);
+    if (by) { yaw += by * 2.4 * dt; yawGoal = null; return; }
+    if (yawGoal === null) return;
+    const left = Math.atan2(Math.sin(yawGoal - yaw), Math.cos(yawGoal - yaw));
+    const step = Math.sign(left) * Math.min(Math.abs(left), 4 * dt);
+    yaw += step;
+    if (Math.abs(left - step) < 0.001) yawGoal = null;
+  }
+
   function movePlayer(dt) {
     let dx = (keys.has("right") ? 1 : 0) - (keys.has("left") ? 1 : 0);
     let dy = (keys.has("down") ? 1 : 0) - (keys.has("up") ? 1 : 0);
+    if (is3d && (dx || dy)) {  // arrows follow the way the camera looks
+      const c = Math.cos(yaw + Math.PI / 2), sn = Math.sin(yaw + Math.PI / 2);
+      [dx, dy] = [dx * c - dy * sn, dx * sn + dy * c];
+    }
     let step = WALK * dt;
     if (dx || dy) player.goal = null;
     else if (player.goal) {
@@ -165,6 +184,7 @@ function createGame(root, data, send) {
     ball.kick = { from: { x: ball.x, y: ball.y }, to, t: 0, window };
     player.face = Math.atan2(to.y - player.y, to.x - player.x);
     player.goal = null;
+    yawGoal = player.face;
     beep(330, 0.08);
   }
 
@@ -189,8 +209,22 @@ function createGame(root, data, send) {
     ctx.restore();
   }
 
-  function draw() {
-    ctx.clearRect(0, 0, SIZE, SIZE);
+  // The wall cells that are lit right now.
+  function litCells() {
+    const phase = engine.phase;
+    if (phase === "firing") return [{ cell: shooterCell(cfg.shots[engine.ball - 1].shooter), colour: COLOURS.red }];
+    if (phase === "flashing") {
+      const t = Math.floor(clock * 48) % 144;
+      const colour = [COLOURS.red, COLOURS.green, COLOURS.purple][Math.floor(t / 48)];
+      return [{ cell: windowCell((t % 48) + 1), colour }];
+    }
+    const colour = { green: COLOURS.green, purple: COLOURS.purple, goal: COLOURS.white, miss: COLOURS.red }[phase];
+    return colour ? [{ cell: windowCell(engine.window), colour }] : [];
+  }
+
+  const isOutside = () => dist(player, { x: MID, y: MID }) > CIRCLE;
+
+  function drawTop(small) {
     circle(MID, MID, PITCH + 2 * RING + 4, "#10251a");
     circle(MID, MID, PITCH, "#2f8f3a");
     circle(MID, MID, CIRCLE, null, "#eef6ee", 4);
@@ -208,7 +242,7 @@ function createGame(root, data, send) {
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.fillStyle = "#9fb8a6";
-      ctx.fillText(n, c.x, c.y);
+      if (!small) ctx.fillText(n, c.x, c.y);
     }
     for (let n = 1; n <= 8; n++) {
       const cell = shooterCell(n), c = cellCentre(cell);
@@ -216,43 +250,92 @@ function createGame(root, data, send) {
       ctx.fillStyle = "#e9ecef";
       ctx.fill();
       ctx.fillStyle = "#c8481f";
-      ctx.fillText("S" + n, c.x, c.y);
+      if (!small) ctx.fillText("S" + n, c.x, c.y);
     }
+    for (const { cell, colour } of litCells()) frameCell(cell, colour);
 
-    const shot = engine.ball ? cfg.shots[engine.ball - 1] : null;
-    const phase = engine.phase;
-    if (phase === "firing") frameCell(shooterCell(shot.shooter), COLOURS.red);
-    if (phase === "green" || phase === "purple") frameCell(windowCell(engine.window), COLOURS[phase]);
-    if (phase === "goal") frameCell(windowCell(engine.window), COLOURS.white);
-    if (phase === "miss") frameCell(windowCell(engine.window), COLOURS.red);
-    if (phase === "flashing") {
-      const t = Math.floor(clock * 48) % 144;
-      frameCell(windowCell((t % 48) + 1), [COLOURS.red, COLOURS.green, COLOURS.purple][Math.floor(t / 48)]);
-    }
-
-    const outside = dist(player, { x: MID, y: MID }) > CIRCLE;
-    circle(player.x, player.y, 15, outside ? "#ff9f1a" : "#f4f4f4", "#14212b", 3);
-    circle(player.x + Math.cos(player.face) * 8, player.y + Math.sin(player.face) * 8, 4, "#14212b");
+    const size = small ? 2 : 1;
+    circle(player.x, player.y, 15 * size, isOutside() ? "#ff9f1a" : "#f4f4f4", "#14212b", 3);
+    circle(player.x + Math.cos(player.face) * 8 * size, player.y + Math.sin(player.face) * 8 * size, 4 * size, "#14212b");
 
     if (ball) {
       // A high ball looks bigger in the middle of its flight.
       const t = ball.kick ? ball.kick.t : ball.held ? 1 : ball.t;
       const high = ball.kick ? windowCell(ball.kick.window).high : ball.high;
-      const r = 9 + (high ? 6 : 1) * Math.sin(Math.PI * t);
+      const r = (9 + (high ? 6 : 1) * Math.sin(Math.PI * t)) * size;
       circle(ball.x, ball.y, r, "#d8f23a", "#14212b", 2);
       circle(ball.x, ball.y, r * 0.4, "#14212b");
     }
+  }
 
-    if (flash > 0) circle(MID, MID, CIRCLE, `rgba(255,59,48,${flash})`);
+  function ballHeight() {
+    const k = ball.kick;
+    if (k) {
+      if (k.done) return BALL_REST;
+      const high = windowCell(k.window).high, [h0, h1] = LEVELS[high ? "high" : "low"];
+      return BALL_REST + ((h0 + h1) / 2 - BALL_REST) * k.t + Math.sin(Math.PI * k.t) * (high ? 0.6 : 0.25);
+    }
+    if (ball.held || !ball.from) return BALL_REST;
+    const from = SHOOTER_HEIGHT[ball.high ? "high" : "low"];
+    return from + (BALL_REST - from) * ball.t + Math.sin(Math.PI * ball.t) * 0.35;
+  }
+
+  // Arrow at the edge when the lit cell is out of sight.
+  function offScreen() {
+    const lit = litCells()[0];
+    if (!lit || engine.phase === "flashing") return null;
+    const by = view3d.bearing(lit.cell, yaw);
+    return Math.abs(by) > HALF_VIEW ? { side: Math.sign(by), by, colour: lit.colour } : null;
+  }
+
+  function draw() {
+    const height = is3d ? VIEW.height : SIZE;
+    if (canvas.height !== height) canvas.height = height;
+    ctx.clearRect(0, 0, SIZE, height);
+    if (is3d) {
+      const scene = ball && { x: ball.x, y: ball.y, h: ballHeight(), held: ball.held };
+      if (scene?.held) {  // at the player's right foot, where it can be seen
+        scene.x = player.x - Math.sin(yaw) * 16;
+        scene.y = player.y + Math.cos(yaw) * 16;
+      }
+      view3d.draw({ player, yaw, ball: scene, lit: litCells(), outside: isOutside() });
+      const arrow = offScreen();
+      if (arrow) {
+        const x = arrow.side < 0 ? 34 : SIZE - 34;
+        circle(x, VIEW.horizon, 30, "rgba(10,20,15,.85)", arrow.colour, 4);
+        ctx.fillStyle = arrow.colour;
+        ctx.font = "700 36px system-ui, sans-serif";
+        ctx.fillText(arrow.side < 0 ? "\u25C0" : "\u25B6", x, VIEW.horizon);
+      }
+      ctx.save();  // the map turns with nothing: top is always shooters 1 and 2
+      ctx.translate(MAP.x, MAP.y);
+      ctx.scale(MAP.scale, MAP.scale);
+      ctx.translate(-MID, -MID);
+      drawTop(true);
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.arc(player.x, player.y, 130, yaw - HALF_VIEW, yaw + HALF_VIEW);
+      ctx.fillStyle = "rgba(255,255,255,.3)";
+      ctx.fill();
+      ctx.restore();
+    } else drawTop(false);
+
+    if (flash > 0) {
+      ctx.fillStyle = `rgba(255,59,48,${flash * 0.6})`;
+      ctx.fillRect(0, 0, SIZE, height);
+    }
 
     if (noteFor > 0 || engine.paused) {
       const text = engine.paused ? "Paused" : note;
+      const top = is3d ? 40 : MID - PITCH * 0.62;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
       ctx.font = "700 26px system-ui, sans-serif";
-      const w = ctx.measureText(text).width + 36;
+      const w = ctx.measureText(text).width + 36, x = is3d ? Math.min(MID, 620 - w / 2) : MID;
       ctx.fillStyle = "rgba(10,20,15,.85)";
-      ctx.fillRect(MID - w / 2, MID - PITCH * 0.62, w, 46);
+      ctx.fillRect(x - w / 2, top, w, 46);
       ctx.fillStyle = "#fff";
-      ctx.fillText(text, MID, MID - PITCH * 0.62 + 24);
+      ctx.fillText(text, x, top + 24);
     }
   }
 
@@ -276,6 +359,7 @@ function createGame(root, data, send) {
       clock += dt;
       noteFor -= dt;
       flash = Math.max(0, flash - dt);
+      turn(dt);
       if (engine.phase !== "ready" && engine.phase !== "finished") movePlayer(dt);
       engine.tick(dt);
       handleEvents();
@@ -299,18 +383,65 @@ function createGame(root, data, send) {
   $("stop").onclick = () => { engine.stop(); handleEvents(); };
   $("sound").onclick = () => { muted = !muted; $("sound").textContent = muted ? "Sound off" : "Sound on"; };
 
+  const toCanvas = (ev) => {
+    const box = canvas.getBoundingClientRect();
+    return { x: ((ev.clientX - box.left) * canvas.width) / box.width,
+             y: ((ev.clientY - box.top) * canvas.height) / box.height };
+  };
+
+  function walkTo(spot) {
+    if (engine.phase !== "ready" && engine.phase !== "finished") player.goal = spot;
+  }
+
+  function tapTop({ x, y }) {
+    const target = hit(x, y);
+    if (target?.window) kick(target.window);
+    else if (!target && dist({ x, y }, { x: MID, y: MID }) < PITCH) walkTo({ x, y });
+  }
+
+  function tap({ x, y }) {
+    if (!is3d) return tapTop({ x, y });
+    const onMap = { x: MID + (x - MAP.x) / MAP.scale, y: MID + (y - MAP.y) / MAP.scale };
+    if (dist(onMap, { x: MID, y: MID }) <= PITCH + 2 * RING) return tapTop(onMap);
+    const arrow = offScreen();
+    if (arrow && Math.hypot(x - (arrow.side < 0 ? 34 : SIZE - 34), y - VIEW.horizon) < 40) {
+      yawGoal = yaw + arrow.by;
+      return;
+    }
+    const target = view3d.pick(x, y);
+    if (target?.window) kick(target.window);
+    else if (target?.spot) walkTo(target.spot);
+  }
+
+  // A tap acts when released; dragging sideways turns the 3D view instead.
   canvas.onpointerdown = (ev) => {
     ev.preventDefault();
     canvas.focus({ preventScroll: true });
-    const box = canvas.getBoundingClientRect();
-    const x = ((ev.clientX - box.left) * SIZE) / box.width;
-    const y = ((ev.clientY - box.top) * SIZE) / box.height;
-    const target = hit(x, y);
-    if (target?.window) kick(target.window);
-    else if (!target && dist({ x, y }, { x: MID, y: MID }) < PITCH) player.goal = { x, y };
+    canvas.setPointerCapture(ev.pointerId);
+    press = { ...toCanvas(ev), last: toCanvas(ev).x, dragged: false };
   };
+  canvas.onpointermove = (ev) => {
+    if (!press || !is3d) return;
+    const { x } = toCanvas(ev);
+    if (Math.abs(x - press.x) > 14) press.dragged = true;
+    if (press.dragged) { yaw -= (x - press.last) * 0.005; yawGoal = null; }
+    press.last = x;
+  };
+  canvas.onpointerup = () => {
+    if (press && !press.dragged) tap(press);
+    press = null;
+  };
+  canvas.onpointercancel = () => { press = null; };
+  $("view").onclick = () => {
+    is3d = !is3d;
+    $("view").textContent = is3d ? "Top view" : "3D view";
+    root.classList.toggle("top", !is3d);
+    canvas.focus({ preventScroll: true });
+  };
+
   const NAMES = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
-                  KeyW: "up", KeyS: "down", KeyA: "left", KeyD: "right" };
+                  KeyW: "up", KeyS: "down", KeyA: "left", KeyD: "right",
+                  KeyQ: "turnLeft", KeyE: "turnRight" };
   canvas.onkeydown = (ev) => {
     if (NAMES[ev.code]) { ev.preventDefault(); keys.add(NAMES[ev.code]); }
     if (ev.code === "Space") { ev.preventDefault(); if (!$("pause").disabled) togglePause(); }
