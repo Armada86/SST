@@ -82,4 +82,12 @@ function createEngine(cfg) {
   };
   return e;
 }
-if (typeof module !== "undefined") module.exports = { createEngine };
+// Where a pass comes to rest: the faster the ball, the further it travels. In
+// circle radii from the centre, `along` is positive short of the centre (on the
+// shooter's side) and negative past it; `across` is the drift to either side.
+// Only the fastest passes can leave the circle, about half of them.
+const PASS_REACH = { 1: 0.75, 2: 0.2, 3: -0.4, 4: -1.0 };
+function passSpot(speed, random = Math.random) {
+  return { along: PASS_REACH[speed] + (random() - 0.5) * 0.3, across: (random() - 0.5) * 0.5 };
+}
+if (typeof module !== "undefined") module.exports = { createEngine, passSpot };

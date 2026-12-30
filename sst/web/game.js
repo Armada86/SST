@@ -81,11 +81,13 @@ function createGame(root, data, send) {
     }
     const cell = shooterCell(shot.shooter);
     const from = polar(PITCH, angleOf(cell.column));
-    // Aim on the line through the middle. Some passes end outside the circle,
-    // so the player must choose between the ball and an offside.
-    const reach = CIRCLE * (0.3 + Math.random() * 0.95);
-    const spread = angleOf(cell.column) + (Math.random() - 0.5) * 1.6;
-    ball = { x: from.x, y: from.y, from, to: polar(reach, spread), t: 0,
+    // Speed decides how far it goes. A fast one can run past the circle, so the
+    // player must choose between the ball and an offside.
+    const spot = passSpot(shot.speed), towards = angleOf(cell.column);
+    const line = polar(spot.along * CIRCLE, towards);
+    const to = { x: line.x - spot.across * CIRCLE * Math.sin(towards),
+                 y: line.y + spot.across * CIRCLE * Math.cos(towards) };
+    ball = { x: from.x, y: from.y, from, to, t: 0,
              time: PASS_SECONDS[shot.speed], high: cell.high };
     yawGoal = Math.atan2(from.y - player.y, from.x - player.x);  // face the pass
   }

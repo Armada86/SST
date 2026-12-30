@@ -8,6 +8,8 @@ real machine. It is a Python rewrite of the original Java software.
 48 lit windows form a ring (24 positions, low and high) and 8 shooters in 4
 towers pass balls (odd = low, even = high). For each ball the shooter's tower
 lights red and passes, then a window lights green and then purple.
+The faster the shooter, the further the ball travels: only speed 4 can send it
+out of the player's circle, past the far side, about half the time.
 
 - The game opens in a 3D view from behind the player, with a small map. A button
   switches to the top view.

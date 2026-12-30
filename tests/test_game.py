@@ -66,3 +66,21 @@ def test_report_is_scored_in_python():
 def test_bad_report_is_refused(report):
     with pytest.raises(ValueError):
         result_from_report(Player(1, "P"), Level("t"), 2, report)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_faster_passes_travel_further():
+    script = """
+    const { passSpot } = require(process.argv[1]);
+    console.log(JSON.stringify([1, 2, 3, 4].map((speed) =>
+      Array.from({ length: 4000 }, () => passSpot(speed)))));
+    """
+    done = subprocess.run(["node", "-e", script, str(ENGINE_JS)], capture_output=True,
+                          text=True, check=True)
+    spots = json.loads(done.stdout)
+    means = [sum(s["along"] for s in speed) / len(speed) for speed in spots]
+    assert means == sorted(means, reverse=True)  # each step goes further from the shooter
+    outside = [sum(s["along"] ** 2 + s["across"] ** 2 > 1 for s in speed) / len(speed)
+               for speed in spots]
+    assert outside[:3] == [0, 0, 0]
+    assert 0.4 < outside[3] < 0.65
