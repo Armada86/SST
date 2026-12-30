@@ -400,8 +400,9 @@ function createGame(root, data, send) {
     frame = requestAnimationFrame(loop);
   }
 
-  // Full screen for phones. A popover sits above everything on the page. Where
-  // the browser cannot turn the screen (iPhone), the game is turned instead.
+  // Full screen for phones. A popover sits above everything on the page. When the
+  // browser is upright, the game is drawn sideways instead of asking the browser
+  // for full screen: its "how to exit" message would cover the right thumb.
   function fit() {
     if (!full) return;
     const w = window.innerWidth, h = window.innerHeight;
@@ -420,10 +421,11 @@ function createGame(root, data, send) {
       root.setAttribute("popover", "manual");
       root.showPopover?.();
       fit();
+      if (turned) return;
       try {
         await document.documentElement.requestFullscreen();
         await screen.orientation.lock("landscape");
-      } catch { /* not supported here: fit() already shows it sideways */ }
+      } catch { /* not supported here: the popover still fills the page */ }
     } else {
       root.hidePopover?.();
       root.removeAttribute("popover");
