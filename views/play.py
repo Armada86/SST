@@ -1,3 +1,4 @@
+import base64
 import uuid
 from pathlib import Path
 
@@ -14,9 +15,11 @@ WEB = Path(__file__).resolve().parent.parent / "sst" / "web"
 @st.cache_resource
 def game_component():
     read = lambda name: (WEB / name).read_text(encoding="utf-8")
+    badge = base64.b64encode((WEB / "badge.png").read_bytes()).decode()
     return st.components.v2.component(
         "sst_game", html=read("game.html"), css=read("game.css"),
-        js=read("engine.js") + read("view3d.js") + read("game.js"),
+        js=f'const BADGE = "data:image/png;base64,{badge}";\n'
+           + read("engine.js") + read("view3d.js") + read("game.js"),
     )
 
 

@@ -1,10 +1,15 @@
 """Super Soccer Tech dashboard: streamlit run streamlit_app.py"""
 
+from pathlib import Path
+
 import streamlit as st
 
 import ui
 
-st.set_page_config(page_title="Super Soccer Tech", page_icon="⚽", layout="wide")
+ASSETS = Path(__file__).parent / "assets"
+st.set_page_config(page_title="Super Soccer Tech", page_icon=str(ASSETS / "icon.png"),
+                   layout="wide")
+st.logo(str(ASSETS / "logo.png"), size="large")
 
 page = st.navigation([
     st.Page("views/play.py", title="Play", icon="⚽", default=True),

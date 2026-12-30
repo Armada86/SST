@@ -9,6 +9,8 @@ const WALL_TOP = 3.6;
 
 function createView3D(ctx) {
   let cam = null, panels = [];
+  const logo = new Image();
+  logo.src = BADGE;
 
   function aim(player, yaw) {
     const back = VIEW.back * METRE(), fx = Math.cos(yaw), fy = Math.sin(yaw);
@@ -68,6 +70,16 @@ function createView3D(ctx) {
     ctx.fillText(text, x, y);
   }
 
+  // The logo above each tower, as on the real machine.
+  function crest(column, h) {
+    const p = polar(PITCH, angleOf(column));
+    const c = toCamera(p.x, p.y, h);
+    if (c[2] < 1 || !logo.complete || !logo.naturalWidth) return;
+    const [x, y] = project(c), width = Math.min(220, (VIEW.focal * 1.15) / c[2]);
+    const height = (width * logo.naturalHeight) / logo.naturalWidth;
+    ctx.drawImage(logo, x - width / 2, y - height / 2, width, height);
+  }
+
   function drawWall(lit, playerDepth, aimed) {
     const items = [];
     for (let column = 0; column < 28; column++) {
@@ -98,6 +110,7 @@ function createView3D(ctx) {
           const hole = clip(wallQuad(column, h - 0.25, h + 0.25, COLUMN * 0.3));
           if (hole.length > 2) { path(hole); ctx.fillStyle = "#26323a"; ctx.fill(); }
           label("S" + number, column, h + 0.46, "#c8481f", 0.26);
+          if (high) crest(column, 2.75);
         } else {
           number = (k * 6 + (column % 7) - 1) * 2 + (high ? 2 : 1);
           label(number, column, (h0 + h1) / 2, "#8fae98", 0.28);
@@ -137,34 +150,95 @@ function createView3D(ctx) {
     ctx.globalAlpha = 1;
   }
 
-  function drawPlayer(player, outside) {
+  // The team kit: white V-neck shirt with black cuffs and shoulder stripes,
+  // black shorts, white socks. Sizes are metres from the player's feet.
+  function drawPlayer(player, outside, away) {
     const c = toCamera(player.x, player.y, 0);
     if (c[2] < VIEW.near) return;
     const [x, y] = project(c), m = VIEW.focal / c[2];  // pixels per metre
-    const limb = (x1, y1, x2, y2, width, colour) => {
+    const at = ([px, py]) => [x + px * m, y - py * m];
+    const shape = (points, colour) => {
+      path(points.map(at));
+      ctx.fillStyle = colour;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(20,33,43,.45)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    };
+    const limb = (a, b, width, colour) => {
       ctx.beginPath();
-      ctx.moveTo(x + x1 * m, y - y1 * m);
-      ctx.lineTo(x + x2 * m, y - y2 * m);
+      ctx.moveTo(...at(a));
+      ctx.lineTo(...at(b));
       ctx.lineCap = "round";
       ctx.lineWidth = width * m;
       ctx.strokeStyle = colour;
       ctx.stroke();
+      ctx.lineCap = "butt";
     };
-    ctx.beginPath();
-    ctx.ellipse(x, y, 0.35 * m, 0.1 * m, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,.3)";
-    ctx.fill();
-    const shirt = outside ? "#ff9f1a" : "#f4f6f8";
-    limb(-0.12, 0.85, -0.17, 0.08, 0.13, "#14212b");
-    limb(0.12, 0.85, 0.17, 0.08, 0.13, "#14212b");
-    limb(0, 1.38, 0, 0.98, 0.42, shirt);
-    limb(-0.24, 1.4, -0.34, 0.95, 0.1, shirt);
-    limb(0.24, 1.4, 0.34, 0.95, 0.1, shirt);
-    ctx.beginPath();
-    ctx.arc(x, y - 1.72 * m, 0.14 * m, 0, Math.PI * 2);
-    ctx.fillStyle = "#5d4037";
-    ctx.fill();
-    ctx.lineCap = "butt";
+    const oval = (px, py, rx, ry, colour, from = 0, to = Math.PI * 2) => {
+      ctx.beginPath();
+      ctx.ellipse(...at([px, py]), rx * m, ry * m, 0, from, to);
+      ctx.fillStyle = colour;
+      ctx.fill();
+    };
+    const SKIN = "#c68a63", HAIR = "#2b1d16", WHITE = "#f7f7f5", BLACK = "#17130f";
+
+    oval(0, 0, 0.36, 0.1, "rgba(0,0,0,.3)");
+    if (outside) {  // offside: an orange ring under the feet
+      ctx.beginPath();
+      ctx.ellipse(x, y, 0.46 * m, 0.14 * m, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = "#ff9f1a";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    for (const side of [-1, 1]) {
+      limb([side * 0.11, 0.62], [side * 0.14, 0.45], 0.13, SKIN);
+      limb([side * 0.14, 0.45], [side * 0.165, 0.1], 0.12, WHITE);
+      const sock = side * 0.14;                                          // sock top
+      shape([[sock - 0.062, 0.455], [sock + 0.062, 0.455], [sock + 0.064, 0.415], [sock - 0.06, 0.415]], BLACK);
+      oval(side * 0.175, 0.055, 0.095, 0.055, BLACK);
+      limb([side * 0.13, 0.075], [side * 0.22, 0.075], 0.018, "#d8f23a");
+    }
+    shape([[-0.22, 1.02], [0.22, 1.02], [0.25, 0.6], [0.035, 0.6], [0, 0.8], [-0.035, 0.6], [-0.25, 0.6]], BLACK);
+    for (const side of [-1, 1]) limb([side * 0.2, 0.98], [side * 0.225, 0.63], 0.022, WHITE);
+    for (const side of [-1, 1]) {
+      limb([side * 0.3, 1.3], [side * 0.37, 0.93], 0.085, SKIN);
+      oval(side * 0.375, 0.89, 0.045, 0.055, SKIN);
+    }
+    limb([0, 1.55], [0, 1.64], 0.12, SKIN);
+    shape([[-0.09, 1.57], [0.09, 1.57], [0.27, 1.5], [0.37, 1.22], [0.27, 1.17], [0.22, 1.33],
+           [0.215, 0.99], [-0.215, 0.99], [-0.22, 1.33], [-0.27, 1.17], [-0.37, 1.22], [-0.27, 1.5]], WHITE);
+    for (const side of [-1, 1]) {
+      limb([side * 0.27, 1.19], [side * 0.355, 1.23], 0.045, BLACK);      // cuff
+      for (const inset of [0, 0.045]) {                                   // stripes
+        limb([side * (0.12 - inset * 0.3), 1.555 - inset * 0.6], [side * (0.335 - inset), 1.29 - inset * 0.5], 0.016, BLACK);
+      }
+    }
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (logo.complete && logo.naturalWidth) {
+      const width = (away ? 0.34 : 0.3) * m, height = (width * logo.naturalHeight) / logo.naturalWidth;
+      ctx.drawImage(logo, x - width / 2, y - (away ? 1.45 : 1.37) * m, width, height);
+    }
+    if (away) {
+      ctx.fillStyle = BLACK;
+      ctx.font = `800 ${0.2 * m}px system-ui, sans-serif`;
+      ctx.fillText("10", x, y - 1.14 * m);
+    }
+    ctx.restore();
+    if (away) {
+      shape([[-0.09, 1.57], [-0.05, 1.53], [0.05, 1.53], [0.09, 1.57]], BLACK);
+      for (const side of [-1, 1]) oval(side * 0.13, 1.71, 0.025, 0.04, SKIN);
+      oval(0, 1.73, 0.13, 0.15, HAIR);
+    } else {
+      limb([-0.09, 1.57], [0, 1.45], 0.035, BLACK);                       // V-neck
+      limb([0.09, 1.57], [0, 1.45], 0.035, BLACK);
+      oval(0, 1.72, 0.125, 0.15, SKIN);
+      oval(0, 1.76, 0.135, 0.12, HAIR, Math.PI, Math.PI * 2);
+      for (const side of [-1, 1]) oval(side * 0.045, 1.72, 0.014, 0.018, BLACK);
+      limb([-0.035, 1.645], [0.035, 1.645], 0.012, "#7a3b2e");
+    }
   }
 
   function drawBall(ball) {
@@ -190,6 +264,7 @@ function createView3D(ctx) {
   }
 
   function draw({ player, yaw, ball, lit, outside, aimed }) {
+    const away = Math.cos(player.face - yaw) >= -0.2;  // we see the player's back
     aim(player, yaw);
     const sky = ctx.createLinearGradient(0, 0, 0, VIEW.horizon);
     sky.addColorStop(0, "#0d151c");
@@ -206,7 +281,7 @@ function createView3D(ctx) {
     // Far things first. A held ball is always shown, even behind the player.
     const behind = ball && !ball.held && toCamera(ball.x, ball.y, 0)[2] > VIEW.back;
     if (ball && behind) drawBall(ball);
-    drawPlayer(player, outside);
+    drawPlayer(player, outside, away);
     if (ball && !behind) drawBall(ball);
   }
 
