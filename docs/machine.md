@@ -2,6 +2,33 @@
 
 Summarised from the old Java program (NetBeans, Pi4J, Raspberry Pi).
 
+## Layout
+
+The player stands in a circle in the middle of a round pitch. The wall has 28
+columns, each with a low and a high panel.
+
+- 4 columns are shooting towers, a quarter turn apart. Each has a low (odd) and
+  a high (even) shooter.
+- 24 columns are target windows, 6 between each pair of towers: 48 windows.
+
+Seen from above, going counter-clockwise:
+
+| Tower (shooters) | Position in the selector screen | Windows that follow |
+| --- | --- | --- |
+| 1 and 2 | top | 1-12 |
+| 3 and 4 | left | 13-24 |
+| 5 and 6 | bottom | 25-36 |
+| 7 and 8 | right | 37-48 |
+
+A moving window steps over the towers.
+
+## One ball, as the player sees it
+
+1. The frame around the shooter's tower panel lights red and a siren sounds.
+2. The shooter passes the ball to the player.
+3. The target window's frame lights green, then blue.
+4. The player shoots through the window. A goal lights white, a miss red.
+
 ## Signals (WiringPi numbering, outputs active low except the address bits)
 
 | Signal | Pins |

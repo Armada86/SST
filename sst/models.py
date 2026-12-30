@@ -37,9 +37,9 @@ class Level:
     window_selector: Selector = Selector.MIX
     shooters: tuple[int, ...] = ()  # used when shooter_selector is SPECIFIC
     windows: tuple[int, ...] = ()  # used when window_selector is SPECIFIC
-    high_angle: int = 8  # 0-15, the range of the 4-bit angle sensor
+    high_angle: int = 5  # 0-7, the range of the old settings sliders
     high_speed: int = 2  # 1-4, the motor speed steps
-    low_angle: int = 4
+    low_angle: int = 2
     low_speed: int = 2
     rotation: Rotation = Rotation.NONE
     move_speed: int = 2  # key into MOVE_INTERVALS
@@ -51,8 +51,8 @@ class Level:
             raise ValueError("A level needs at least one ball.")
         if self.green_seconds < 0 or self.blue_seconds < 0:
             raise ValueError("Green and blue times cannot be negative.")
-        if not all(0 <= a <= 15 for a in (self.high_angle, self.low_angle)):
-            raise ValueError("Angles must be from 0 to 15.")
+        if not all(0 <= a <= 7 for a in (self.high_angle, self.low_angle)):
+            raise ValueError("Angles must be from 0 to 7.")
         if not all(1 <= s <= 4 for s in (self.high_speed, self.low_speed)):
             raise ValueError("Speeds must be from 1 to 4.")
         if self.move_speed not in MOVE_INTERVALS:

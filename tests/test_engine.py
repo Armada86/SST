@@ -37,11 +37,11 @@ def test_selectors_cover_exactly_their_range(selector, shooters, windows):
 
 def test_specific_selection_and_high_low_settings():
     level = Level("t", balls=50, shooter_selector=Selector.SPECIFIC, shooters=(2, 3),
-                  window_selector=Selector.SPECIFIC, windows=(7,), high_angle=9,
+                  window_selector=Selector.SPECIFIC, windows=(7,), high_angle=6,
                   low_angle=3, high_speed=4, low_speed=1)
     for s in plan_round(level, random.Random(0)):
         assert s.window == 7
-        assert (s.angle, s.speed) == ((9, 4) if s.shooter == 2 else (3, 1))
+        assert (s.angle, s.speed) == ((6, 4) if s.shooter == 2 else (3, 1))
 
 
 def test_empty_specific_selection_is_refused():
