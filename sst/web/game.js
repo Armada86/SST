@@ -97,7 +97,12 @@ function createGame(root, data, send) {
       const ev = engine.events[seen];
       if (ev.kind === "offside") { say(`OFFSIDE  -${cfg.points.offside}`); beep(160, 0.4); flash = 0.4; }
       if (ev.kind !== "phase") continue;
-      if (ev.phase === "firing") { newBall(); say(`Ball ${ev.ball} from shooter ${cfg.shots[ev.ball - 1].shooter}`); beep(720, 0.5); }
+      if (ev.phase === "firing") {
+        newBall();
+        const shot = cfg.shots[ev.ball - 1];
+        say(`Ball ${ev.ball} from shooter ${shot.shooter}, speed ${shot.speed}`, 2.5);
+        beep(720, 0.5);
+      }
       if (ev.phase === "addressing" && !cfg.fireShooters) newBall();
       if (ev.phase === "goal") {
         const kind = engine.outcomes[engine.ball - 1];
@@ -355,7 +360,7 @@ function createGame(root, data, send) {
 
     if (noteFor > 0 || engine.paused) {
       const text = engine.paused ? "Paused" : note;
-      const top = is3d ? (full ? 130 : 40) : MID - PITCH * 0.62;
+      const top = is3d ? (full ? 170 : 40) : MID - PITCH * 0.62;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = "700 26px system-ui, sans-serif";
