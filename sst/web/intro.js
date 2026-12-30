@@ -29,8 +29,6 @@ function createIntro(T, ballMaterial, environment) {
   const white = standard({ color: 0xe9edf0, roughness: 0.55 });
   const dark = standard({ color: 0x20262b, metalness: 0.6, roughness: 0.55 });
   const red = standard({ color: 0xc8281e, roughness: 0.45, metalness: 0.3 });
-  const green = ballMaterial.clone();  // the machine's own balls are green
-  green.color = new T.Color(0x86d934);
   const mesh = (geometry, material, x = 0, y = 0, z = 0, parent = scene) => {
     const m = new T.Mesh(geometry, material);
     m.position.set(x, y, z);
@@ -180,7 +178,7 @@ function createIntro(T, ballMaterial, environment) {
 
   const R = 0.11;
   const shape = new T.SphereGeometry(R, 24, 16);
-  const ball = () => mesh(shape, green);
+  const ball = () => mesh(shape, ballMaterial);
   const place = (m, p, roll) => {
     m.position.set(p[0], p[1], p[2]);
     m.rotation.set(roll, 0, roll * 0.6);
