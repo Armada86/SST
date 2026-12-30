@@ -548,7 +548,10 @@ function createGame(root, data, send) {
     if (press?.id !== ev.pointerId || !is3d) return;
     const { x } = local(ev);
     if (Math.abs(x - press.from) > 10) press.dragged = true;
-    if (press.dragged) { yaw -= (x - press.last) * 0.008; yawGoal = null; }
+    if (press.dragged) {  // the phone's thumb turns the opposite way to a mouse drag
+      yaw += (x - press.last) * (full ? 0.008 : -0.008);
+      yawGoal = null;
+    }
     press.last = x;
   };
   canvas.onpointerup = (ev) => {
