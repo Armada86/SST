@@ -90,15 +90,36 @@ MENU_CSS = """<style>
   box-shadow: 0 2px 10px rgba(0,0,0,.35); }
 [class*="st-key-menu_"] button p { font-size: 1.15rem; font-weight: 600; }
 .stMainBlockContainer { padding-bottom: 7rem; }
+[data-testid="stPopoverBody"]:has(.st-key-nav_items) {
+  width: calc(100vw - 2rem) !important; max-width: calc(100vw - 2rem) !important; }
+
+/* Full-width, large entries: main menu, bottom menu and side menu. */
+.st-key-home a, .st-key-nav_items a, [data-testid="stSidebarNavLink"] {
+  width: 100% !important; margin: 0 0 .6rem !important; min-height: 4rem;
+  padding: .6rem 1.2rem !important; gap: .8rem; align-items: center;
+  border: 1px solid rgba(128,128,128,.35); border-radius: .9rem; }
+.st-key-home a p, .st-key-home a span, .st-key-nav_items a p, .st-key-nav_items a span,
+[data-testid="stSidebarNavLink"] span, [data-testid="stSidebarNavLink"] p {
+  font-size: 1.6rem !important; line-height: 2rem !important; font-weight: 600; }
+.st-key-home a { min-height: 5rem; justify-content: center; }
+.st-key-home { max-width: 40rem; margin: 0 auto; }
+[data-testid="stSidebarNavItems"] { padding-left: .8rem; padding-right: .8rem;
+  max-height: none !important; }
+[data-testid="stSidebarNavItems"] li, [data-testid="stSidebarNavItems"] li > div {
+  width: 100%; }
+.stMain:has(.st-key-home) [data-testid="stImage"] img { max-height: 30vh; object-fit: contain; }
 </style>"""
+
+
+def menu_styles() -> None:
+    st.html(MENU_CSS)
 
 
 def menu_button(pages, current) -> None:
     """A large button at the bottom: the sidebar arrows are small on a phone."""
-    st.html(MENU_CSS)
     # A new key on each page, so the menu comes up closed after picking one.
     with st.container(key=f"menu_{current.url_path or 'play'}"):
-        with st.popover("☰ Menu"):
+        with st.popover("☰ Menu"), st.container(key="nav_items"):
             for page in pages:
                 st.page_link(page, width="stretch")
 
