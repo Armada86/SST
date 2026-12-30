@@ -386,8 +386,7 @@ function createGame(root, data, send) {
     $("pause").disabled = !running;
     $("stop").disabled = !running;
     $("pause").textContent = engine.paused ? "Resume" : "Pause";
-    $("full").hidden = !touch && !full;
-    $("full").textContent = full ? "Exit" : "Full screen";
+    $("full").hidden = false;
   }
 
   function loop(now) {
@@ -454,10 +453,7 @@ function createGame(root, data, send) {
   const refocus = () => canvas.focus({ preventScroll: true });
   const start = () => {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    if (touch) {
-      if (full && !document.fullscreenElement) askForFullscreen();
-      else setFull(true);
-    }
+    if (!document.fullscreenElement) askForFullscreen();
     engine.start();
     if (engine.phase === "flashing") say("Get ready", cfg.seconds.flashing);
     handleEvents();
@@ -469,8 +465,9 @@ function createGame(root, data, send) {
   $("stop").onclick = () => { engine.stop(); handleEvents(); };
   $("sound").onclick = () => { muted = !muted; $("sound").textContent = muted ? "Sound off" : "Sound on"; };
   $("full").onclick = () => {
-    if (full && engine.phase !== "finished" && engine.phase !== "ready") engine.paused = true;
-    setFull(!full);
+    // Leaving ends a round in play, and what was played is saved.
+    if (engine.phase !== "finished" && engine.phase !== "ready") { engine.stop(); handleEvents(); }
+    setFull(false);
   };
   $("view").onclick = () => {
     is3d = !is3d;
@@ -562,7 +559,7 @@ function createGame(root, data, send) {
     canvas.setPointerCapture(ev.pointerId);
     const at = local(ev), c = toCanvas(at);
     const onMap = is3d && Math.hypot(c.x - MAP.x, c.y - MAP.y) < 80;
-    if (full && at.x < at.w * 0.45 && !onMap) {
+    if (full && touch && at.x < at.w * 0.45 && !onMap) {
       if (!stick) startStick(ev, at);
     } else if (!press) {
       press = { id: ev.pointerId, ...c, from: at.x, last: at.x, dragged: false };
@@ -574,7 +571,7 @@ function createGame(root, data, send) {
     const { x } = local(ev);
     if (Math.abs(x - press.from) > 10) press.dragged = true;
     if (press.dragged) {  // the phone's thumb turns the opposite way to a mouse drag
-      yaw += (x - press.last) * (full ? 0.008 : -0.008);
+      yaw += (x - press.last) * (touch ? 0.008 : -0.008);
       yawGoal = null;
     }
     press.last = x;
@@ -602,9 +599,9 @@ function createGame(root, data, send) {
 
   frame = requestAnimationFrame(loop);
   if (reported.has(data.roundId)) say("Round saved: load a new one", Infinity);
-  // A newly loaded round goes straight to full screen on a phone. Coming back
-  // to the page later does not.
-  if (touch && !opened.has(data.roundId)) setFull(true);
+  // A newly loaded round goes straight to full screen. Coming back to the page
+  // later does not.
+  if (!opened.has(data.roundId)) setFull(true);
   opened.add(data.roundId);
   const destroy = () => {
     cancelAnimationFrame(frame);

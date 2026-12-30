@@ -17,7 +17,9 @@ player steps across to trap it.
 - Move to the ball: tap the pitch, or use the arrow keys or WASD.
 - Turn: drag sideways, or Q and E. An arrow points to a lit window out of sight.
 - Kick: tap a window, on the wall or on the map. Space pauses.
-- On a phone, Load round opens a full-screen landscape mode with a large Start button: a joystick under the left
+- Load round opens the game full screen with a large Start button; Exit ends the
+  round and saves what was played.
+- On a phone it is shown in landscape: a joystick under the left
   thumb; the right thumb drags to turn and presses HIGH or LOW to kick at the
   window marked in yellow.
 - Green goal 10 points, purple goal 5, each offside -5 (leaving the circle,
