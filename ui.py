@@ -37,6 +37,72 @@ def get_store():
     return store
 
 
+NEW = "_new"  # what an editor holds while adding something
+
+
+def open_editor(kind: str, item) -> None:
+    st.session_state[f"{kind}_open"] = item
+
+
+def saved_editor(kind: str, item) -> None:
+    """Keep the saved item open. The list can only follow on the next run."""
+    open_editor(kind, item)
+    st.session_state[f"_{kind}_saved"] = item
+
+
+def close_editor(kind: str) -> None:
+    st.session_state.pop(f"{kind}_open", None)
+
+
+def editor_bar(kind: str, label: str, choices: list, show=str):
+    """A list with Load and New buttons. Returns what is open: nothing until
+    one of them is pressed, then an item from the list or NEW."""
+    pick = f"{kind}_pick"
+    if f"_{kind}_saved" in st.session_state:  # show what was just saved in the list
+        st.session_state[pick] = st.session_state.pop(f"_{kind}_saved")
+    if st.session_state.get(pick) not in (None, *choices):
+        del st.session_state[pick]
+    st.selectbox(label, choices, key=pick, format_func=show,
+                 placeholder=f"No {label.lower()} found")
+
+    def load():
+        if st.session_state.get(pick) is not None:
+            open_editor(kind, st.session_state[pick])
+
+    opened = st.session_state.get(f"{kind}_open")
+    with st.container(horizontal=True):
+        st.button("Load", type="primary", key=f"{kind}_load", on_click=load,
+                  disabled=not choices)
+        st.button("New", key=f"{kind}_new", on_click=open_editor, args=(kind, NEW))
+        if opened is not None:
+            st.button("Close", key=f"{kind}_close", on_click=close_editor, args=(kind,))
+    if opened is not None:
+        st.caption(f"New {label.lower()}" if opened == NEW else f"Editing {show(opened)}"
+                   if opened in choices else f"Editing {label.lower()}")
+    return opened
+
+
+MENU_CSS = """<style>
+[class*="st-key-menu_"] { position: fixed; z-index: 999991; width: auto !important;
+  left: 1rem; bottom: calc(1rem + env(safe-area-inset-bottom)); }
+[class*="st-key-menu_"] button { min-height: 3.5rem; min-width: 9rem; font-size: 1.15rem;
+  border-radius: 2rem; background: #c8481f !important; color: #fff !important; border: none;
+  box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+[class*="st-key-menu_"] button p { font-size: 1.15rem; font-weight: 600; }
+.stMainBlockContainer { padding-bottom: 7rem; }
+</style>"""
+
+
+def menu_button(pages, current) -> None:
+    """A large button at the bottom: the sidebar arrows are small on a phone."""
+    st.html(MENU_CSS)
+    # A new key on each page, so the menu comes up closed after picking one.
+    with st.container(key=f"menu_{current.url_path or 'play'}"):
+        with st.popover("☰ Menu"):
+            for page in pages:
+                st.page_link(page, width="stretch")
+
+
 def flash(message: str, kind: str = "success") -> None:
     st.session_state["_flash"] = (kind, message)
 

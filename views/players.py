@@ -14,6 +14,7 @@ def confirm_delete(player):
     a, b = st.columns(2)
     if a.button("Yes, delete", type="primary"):
         store.delete_player(player.id)
+        ui.close_editor("player")
         ui.flash(f"Deleted {player.name}.")
         st.rerun()
     if b.button("Keep"):
@@ -24,15 +25,12 @@ st.title("Players")
 search = st.text_input("Search by ID, name or mobile")
 found = store.players(search)
 everyone = store.players() if search else found
-NEW = "➕ New player"
 by_id = {p.id: p for p in found}
-if "_saved_player" in st.session_state:  # show what was just saved
-    st.session_state["player_pick"] = st.session_state.pop("_saved_player")
-if st.session_state.get("player_pick") not in (None, NEW, *by_id):
-    del st.session_state["player_pick"]
-choice = st.selectbox("Player", [NEW, *by_id], key="player_pick",
-                      format_func=lambda i: i if i == NEW else f"{by_id[i].name} (ID {i})")
-player = by_id.get(choice)
+opened = ui.editor_bar("player", "Player", list(by_id),
+                       lambda i: f"{by_id[i].name} (ID {i})")
+if opened is None:
+    st.stop()
+player = next((p for p in everyone if p.id == opened), None)
 tag = player.id if player else "new"
 
 if player and player.photo:
@@ -58,7 +56,7 @@ if saved:
         store.save_player(Player(int(number), name.strip(), mobile.strip(), born,
                                  photo.getvalue() if photo else (player.photo if player else None)))
         ui.flash(f"Saved {name.strip()}.")
-        st.session_state["_saved_player"] = int(number)
+        ui.saved_editor("player", int(number))
         st.rerun()
 
 if player and st.button("Delete player"):

@@ -17,6 +17,7 @@ def confirm_delete(name):
     a, b = st.columns(2)
     if a.button("Yes, delete", type="primary"):
         store.delete_level(name)
+        ui.close_editor("level")
         ui.flash(f"Deleted {name}.")
         st.rerun()
     if b.button("Keep"):
@@ -25,13 +26,11 @@ def confirm_delete(name):
 
 st.title("Levels")
 levels = store.levels()
-NEW = "➕ New level"
 by_name = {x.name: x for x in levels}
-if "_saved_level" in st.session_state:  # show what was just saved
-    st.session_state["level_pick"] = st.session_state.pop("_saved_level")
-if st.session_state.get("level_pick") not in (None, NEW, *by_name):
-    del st.session_state["level_pick"]
-old = by_name.get(st.selectbox("Level", [NEW, *by_name], key="level_pick"))
+opened = ui.editor_bar("level", "Level", list(by_name))
+if opened is None:
+    st.stop()
+old = by_name.get(opened)
 base = old or Level("New level")
 
 with st.form(f"level_{old.name if old else 'new'}"):
@@ -82,7 +81,7 @@ if saved:
         else:
             store.save_level(level)
             ui.flash(f"Saved {name}.")
-            st.session_state["_saved_level"] = name
+            ui.saved_editor("level", name)
             st.rerun()
 
 if old and st.button("Delete level"):
