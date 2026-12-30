@@ -34,6 +34,13 @@ canvas:focus-visible { outline: 3px solid #c8481f; }
 @media (prefers-reduced-motion: reduce) { .stage .go { animation: none; } }
 .sst.full .buttons [data-f="start"] { display: none; }
 .pad, .acts { display: none; }
+/* While the opening animation plays, only Skip and Exit are offered. */
+.stage .skip { display: none; }
+.sst.intro .stage .skip { display: block; position: absolute; z-index: 3; top: 10px; right: 14px;
+  min-height: 42px; padding: 0 18px; border-radius: 21px; border: 2px solid #fff; cursor: pointer;
+  background: rgba(10,20,15,.75); color: #fff; font: 700 15px system-ui, sans-serif; }
+.sst.intro .hud, .sst.intro .pad, .sst.intro .acts,
+.sst.intro .buttons button:not([data-f="full"]) { display: none !important; }
 .acts button, .stage .pad { z-index: 2; }
 
 /* Phone full screen: the pitch fills it and everything else floats on top. */

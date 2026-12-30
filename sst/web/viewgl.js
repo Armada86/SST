@@ -10,7 +10,7 @@ function createViewGL(canvas) {
 
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera((2 * Math.atan(400 / VIEW.focal) * 180) / Math.PI, 1, VIEW.near, 90);
-  let high = true, composer = null, frame = 0, size = "", rolled = 0, lastBall = null;
+  let high = true, composer = null, scenePass = null, intro = null, frame = 0, size = "", rolled = 0, lastBall = null;
   let seed = 11;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const metres = (p) => [(p.x - MID) / METRE(), (p.y - MID) / METRE()];
@@ -511,7 +511,8 @@ function createViewGL(canvas) {
     composer?.dispose();
     const target = new T.WebGLRenderTarget(width, height, { type: T.HalfFloatType, samples: 4 });
     composer = new T.EffectComposer(renderer, target);
-    composer.addPass(new T.RenderPass(scene, camera));
+    scenePass = new T.RenderPass(scene, camera);
+    composer.addPass(scenePass);
     composer.addPass(new T.UnrealBloomPass(new T.Vector2(width, height), 0.42, 0.4, 1.15));
     composer.addPass(new T.OutputPass());
     composer.addPass(new T.ShaderPass(grade));
@@ -599,8 +600,24 @@ function createViewGL(canvas) {
     }
 
     if (high && frame++ % 2 === 0) seat(time);
-    if (high) composer.render();
-    else renderer.render(scene, camera);
+    present(scene, camera);
+  }
+
+  function present(shown, through) {
+    if (!high) return renderer.render(shown, through);
+    scenePass.scene = shown;
+    scenePass.camera = through;
+    composer.render();
+  }
+
+  // The opening animation, at `t` seconds, built the first time it is shown.
+  function drawIntro(t, width) {
+    resize(width);
+    intro = intro || createIntro(T, ball.material, scene.environment);
+    intro.camera.aspect = width / VIEW.height;
+    intro.camera.updateProjectionMatrix();
+    intro.update(t);
+    present(intro.scene, intro.camera);
   }
 
   function dispose() {
@@ -611,5 +628,5 @@ function createViewGL(canvas) {
   }
 
   setQuality(true);
-  return { draw, setQuality, dispose };
+  return { draw, drawIntro, setQuality, dispose };
 }

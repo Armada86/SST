@@ -74,9 +74,9 @@ function createGame(root, data, send) {
   // How the body is moving: where in the step, how hard (0 standing, 1 running)
   // and how far through a kick (1 = not kicking).
   const pose = { stride: 0, run: 0, kick: 1 };
-  let finishedFor = 0;
   let ball = null, seen = 0, frame = 0, last = null, sent = false, muted = false;
-  let note = "", noteFor = 0, flash = 0, clock = 0, audio = null, crowdSound = null;
+  let note = "", noteFor = 0, flash = 0, clock = 0, audio = null;
+  let intro = null;  // seconds into the opening animation, or null when over
 
   const say = (text, seconds = 1.5) => { note = text; noteFor = seconds; };
 
@@ -127,12 +127,8 @@ function createGame(root, data, send) {
       if (ev.phase === "goal") {
         const kind = engine.outcomes[engine.ball - 1];
         say(`GOAL!  +${cfg.points[kind]}`); beep(1040, 0.35, "triangle");
-        if (!muted) crowdSound?.cheer(kind === "green" ? 1 : 0.75);
       }
-      if (ev.phase === "miss") {
-        say("Missed"); beep(220, 0.3, "sawtooth");
-        if (!muted) crowdSound?.groan();
-      }
+      if (ev.phase === "miss") { say("Missed"); beep(220, 0.3, "sawtooth"); }
       if (ev.phase === "finished") finish();
     }
   }
@@ -357,6 +353,8 @@ function createGame(root, data, send) {
     MAP.x = width - 88;
     ctx.clearRect(0, 0, width, height);
     if (gl) glCanvas.hidden = !is3d;
+    if (intro !== null && gl) return drawOpening(width, height);
+    if (intro !== null) endIntro();  // no 3D graphics: nothing to show
     if (is3d) {
       const scene = ball && !ball.kick?.done && { x: ball.x, y: ball.y, h: ballHeight(), held: ball.held };
       if (scene?.held) {  // at the player's right foot, where it can be seen
@@ -425,7 +423,7 @@ function createGame(root, data, send) {
     for (const f of ["greens", "purples", "reds", "offsides"]) $(f).textContent = engine[f];
     $("score").textContent = engine.score();
     const running = engine.phase !== "ready" && engine.phase !== "finished";
-    const canStart = engine.phase === "ready" && !reported.has(data.roundId);
+    const canStart = engine.phase === "ready" && !reported.has(data.roundId) && intro === null;
     $("start").disabled = !canStart;
     $("go").hidden = !canStart;
     $("pause").disabled = !running;
@@ -450,12 +448,30 @@ function createGame(root, data, send) {
   }
   setQuality(high);
 
+  function endIntro() {
+    intro = null;
+    root.classList.remove("intro");
+  }
+  function drawOpening(width, height) {
+    gl.drawIntro(intro, width);
+    const caption = INTRO_CAPTIONS.filter(([from]) => from <= intro).at(-1)[1];
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "700 24px system-ui, sans-serif";
+    const w = Math.min(width - 20, ctx.measureText(caption).width + 40);
+    ctx.fillStyle = "rgba(10,20,15,.82)";
+    ctx.fillRect((width - w) / 2, height - 80, w, 46);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(caption, width / 2, height - 56, w - 20);
+  }
+
   function loop(now) {
     if (last !== null) watchSpeed(Math.min(1, (now - last) / 1000));
     const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
     if (!engine.paused) {
       clock += dt;
+      if (intro !== null && (intro += dt) >= INTRO_SECONDS) endIntro();
       noteFor -= dt;
       flash = Math.max(0, flash - dt);
       turn(dt);
@@ -471,9 +487,6 @@ function createGame(root, data, send) {
     }
     draw();
     hud();
-    // The crowd is heard while a round runs, and as the last cheer dies away.
-    if (engine.phase === "finished") finishedFor += dt;
-    crowdSound?.set(muted || engine.paused || engine.phase === "ready" || finishedFor > 3.5 ? 0 : 0.55);
     frame = requestAnimationFrame(loop);
   }
 
@@ -520,15 +533,16 @@ function createGame(root, data, send) {
   const togglePause = () => { engine.paused = !engine.paused; };
   const refocus = () => canvas.focus({ preventScroll: true });
   const start = () => {
+    if (intro !== null) return;
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     audio.resume?.();
-    crowdSound = crowdSound || createCrowdSound(audio);
     if (!document.fullscreenElement) askForFullscreen();
     engine.start();
     if (engine.phase === "flashing") say("Get ready", cfg.seconds.flashing);
     handleEvents();
     refocus();
   };
+  $("skip").onclick = () => { endIntro(); refocus(); };
   $("start").onclick = start;
   $("go").onclick = start;
   $("pause").onclick = () => { togglePause(); refocus(); };
@@ -676,7 +690,10 @@ function createGame(root, data, send) {
   if (reported.has(data.roundId)) say("Round saved: load a new one", Infinity);
   // A newly loaded round goes straight to full screen. Coming back to the page
   // later does not.
-  if (!opened.has(data.roundId)) setFull(true);
+  if (!opened.has(data.roundId)) {
+    setFull(true);
+    if (gl) { intro = 0; root.classList.add("intro"); }
+  } else root.classList.remove("intro");
   opened.add(data.roundId);
   const destroy = () => {
     cancelAnimationFrame(frame);

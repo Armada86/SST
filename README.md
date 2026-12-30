@@ -19,7 +19,8 @@ player steps across to trap it.
   switches between high and low quality; a slow phone is set to low by itself.
 - Behind the wall, a net hangs on the outer frame and a conveyor carries balls
   back to any tower that is not full (`sst/web/conveyor.js`, for show only).
-- Spectators' sounds are made in code (`sst/web/crowd.js`). The advertising
+- A round opens with a short animation of the balls being loaded
+  (`sst/web/intro.js`). The advertising
   boards show brand names listed in `ADS` in `sst/web/view3d.js`; showing a
   real brand needs that brand's permission.
 - Move to the ball: tap the pitch, or use the arrow keys or WASD.
