@@ -22,7 +22,7 @@ page = st.navigation(PAGES)
 if not ui.database_url():
     st.sidebar.warning("No database set: players, levels and results are lost when the app restarts.")
 ui.get_store()
-ui.menu_styles()
+ui.apply_style()
 if page != PAGES[0]:  # the main menu already shows every page
     ui.menu_button(PAGES, page)
 ui.show_flash()
