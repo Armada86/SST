@@ -43,7 +43,7 @@ with st.form(f"player_{tag}"):
     born = st.date_input("Date of birth", player.birth_date if player else None,
                          min_value=date(1900, 1, 1), max_value=date.today())
     photo = st.file_uploader("Photo", type=["jpg", "jpeg", "png"])
-    saved = st.form_submit_button("Save", type="primary")
+    saved = st.form_submit_button("Save", type="primary", width="stretch")
 
 if saved:
     if not name.strip():

@@ -37,35 +37,53 @@ locked = old is not None and old.name in {x.name for x in ui.STARTER_LEVELS}
 if locked:
     st.info("This built-in level can't be changed or deleted. Press New to make your own.")
 
-with st.form(f"level_{old.name if old else 'new'}"):
-    name = st.text_input("Level name", old.name if old else "", disabled=old is not None)
-    a, b, c = st.columns(3)
-    balls = a.number_input("Number of balls", 1, 200, base.balls, disabled=locked)
-    green = b.number_input("Green time (seconds)", 0, 60, base.green_seconds, disabled=locked)
-    purple = c.number_input("Purple time (seconds)", 0, 60, base.purple_seconds, disabled=locked)
+def card(key, title):
+    box = st.container(border=True, key=f"card_{key}")
+    box.subheader(title)
+    return box
 
-    a, b = st.columns(2)
-    shooter_sel = a.radio("Shooters", list(SELECTORS), horizontal=True, format_func=SELECTORS.get,
-                          index=list(SELECTORS).index(base.shooter_selector), disabled=locked)
-    shooters = a.multiselect("Specific shooters", SHOOTERS, base.shooters,
-                             help="Used with Specific. Odd are low, even are high.", disabled=locked)
-    window_sel = b.radio("Windows", list(SELECTORS), horizontal=True, format_func=SELECTORS.get,
-                         index=list(SELECTORS).index(base.window_selector), disabled=locked)
-    windows = b.multiselect("Specific windows", WINDOWS, base.windows,
-                            help="Used with Specific. Odd are low, even are high.", disabled=locked)
 
-    a, b = st.columns(2)
-    high_speed = a.slider("High shooters: speed", 1, 4, base.high_speed, disabled=locked)
-    high_angle = a.slider("High shooters: angle", 0, 7, base.high_angle, disabled=locked)
-    low_speed = b.slider("Low shooters: speed", 1, 4, base.low_speed, disabled=locked)
-    low_angle = b.slider("Low shooters: angle", 0, 7, base.low_angle, disabled=locked)
+def numbers(where, key, label, options, value):
+    """Small numbers as a row of large buttons, easier to tap than a slider."""
+    with where.container(key=f"numbers_{key}"):
+        return st.radio(label, options, index=options.index(value), horizontal=True,
+                        disabled=locked)
 
-    a, b = st.columns(2)
-    rotation = a.radio("Moving windows", list(ROTATIONS), format_func=ROTATIONS.get,
-                       index=list(ROTATIONS).index(base.rotation), disabled=locked)
-    move = b.radio("Time on each window when moving", list(SPEEDS), format_func=SPEEDS.get,
-                   index=list(SPEEDS).index(base.move_speed), disabled=locked)
-    saved = st.form_submit_button("Save", type="primary", disabled=locked)
+
+with st.form(f"level_{old.name if old else 'new'}", border=False):
+    with card("round", "Round"):
+        name = st.text_input("Level name", old.name if old else "", disabled=old is not None)
+        a, b, c = st.columns(3)
+        balls = a.number_input("Number of balls", 1, 200, base.balls, disabled=locked)
+        green = b.number_input("Green time (seconds)", 0, 60, base.green_seconds, disabled=locked)
+        purple = c.number_input("Purple time (seconds)", 0, 60, base.purple_seconds, disabled=locked)
+
+    with card("shooters", "Shooters"):
+        shooter_sel = st.radio("Which shooters", list(SELECTORS), horizontal=True, format_func=SELECTORS.get,
+                               index=list(SELECTORS).index(base.shooter_selector), disabled=locked)
+        shooters = st.multiselect("Specific shooters", SHOOTERS, base.shooters,
+                                  help="Used with Specific. Odd are low, even are high.", disabled=locked)
+
+    with card("windows", "Windows"):
+        window_sel = st.radio("Which windows", list(SELECTORS), horizontal=True, format_func=SELECTORS.get,
+                              index=list(SELECTORS).index(base.window_selector), disabled=locked)
+        windows = st.multiselect("Specific windows", WINDOWS, base.windows,
+                                 help="Used with Specific. Odd are low, even are high.", disabled=locked)
+
+    with card("passes", "Passes"):
+        st.caption("Speed: 1 is slow, 4 is fast. Angle: 0 to 7.")
+        a, b = st.columns(2)
+        high_speed = numbers(a, "high_speed", "High shooters: speed", list(range(1, 5)), base.high_speed)
+        high_angle = numbers(a, "high_angle", "High shooters: angle", list(range(8)), base.high_angle)
+        low_speed = numbers(b, "low_speed", "Low shooters: speed", list(range(1, 5)), base.low_speed)
+        low_angle = numbers(b, "low_angle", "Low shooters: angle", list(range(8)), base.low_angle)
+
+    with card("moving", "Moving windows"):
+        rotation = st.radio("Direction", list(ROTATIONS), format_func=ROTATIONS.get, horizontal=True,
+                            index=list(ROTATIONS).index(base.rotation), disabled=locked)
+        move = st.radio("Time on each window when moving", list(SPEEDS), format_func=SPEEDS.get,
+                        horizontal=True, index=list(SPEEDS).index(base.move_speed), disabled=locked)
+    saved = st.form_submit_button("Save", type="primary", disabled=locked, width="stretch")
 
 if saved and not locked:
     name = name.strip()
