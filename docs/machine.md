@@ -1,0 +1,40 @@
+# The original machine
+
+Summarised from the old Java program (NetBeans, Pi4J, Raspberry Pi).
+
+## Signals (WiringPi numbering, outputs active low except the address bits)
+
+| Signal | Pins |
+| --- | --- |
+| Lamp colour: red, green, blue | 7, 9, 8 |
+| Address bits, most significant first | 29, 25, 24, 22 |
+| Bank enables: shooters, windows 1-16, 17-32, 33-48 | 13, 14, 23, 21 |
+| Motor speed (2 bits, 4 steps) | 3, 12 |
+| Angle piston up, down | 28, 27 |
+| Motor | 0 (declared, never switched) |
+| Goal laser (input) | 26 |
+| Angle sensor, 4 bits (inputs) | 4, 5, 6, 10 |
+| Ball speed proximity sensors (inputs) | 1, 15, 16 |
+
+An item number `n` in a 16-wide bank is sent as `n - 1` on the address bits.
+Addresses 1-8 in the shooter bank fire shooters. Addresses 9-16 select the
+angle adjuster for shooter `n - 8`.
+
+Ball speed was `792 / milliseconds` km/h between two proximity pulses.
+
+## Behaviour that was fixed
+
+| Old program | Now |
+| --- | --- |
+| Random shooters went up to 12, which hit adjuster addresses | Shooters 1-8 only |
+| Random windows only ever used 1-12 | All 48 windows |
+| Clearing a selection removed only every other item | A selection is replaced whole |
+
+## Not carried over
+
+- GPIO driving: replaced by the simulation in `sst/engine.py`.
+- TCP remote control (play, stop, pause, resume): the dashboard will do this.
+- Joystick screen: it only displayed joystick input and did not control the game.
+- Ball speed readout: there is no sensor to measure in a simulation.
+- Manual lamp and piston buttons, used to test the hardware.
+- Saving "seconds between balls" is kept, but the old program never applied it.
