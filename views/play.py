@@ -6,7 +6,7 @@ import streamlit as st
 
 import ui
 from sst.game import result_from_report, round_config
-from sst.planner import plan_round, test_round
+from sst.planner import plan_round
 from sst.report import score_sheet
 
 WEB = Path(__file__).resolve().parent.parent / "sst" / "web"
@@ -23,12 +23,11 @@ def game_component():
     )
 
 
-def load_round(player, level, shooters, flashing, test):
-    shots = test_round() if test else plan_round(level)
+def load_round(player, level):
+    shots = plan_round(level)
     st.session_state["round"] = {
         "id": uuid.uuid4().hex, "player": player, "level": level, "balls": len(shots),
-        "config": round_config(level, shots, fire_shooters=shooters and not test,
-                               flashing=flashing),
+        "config": round_config(level, shots, flashing=True),
     }
 
 
@@ -55,12 +54,7 @@ with st.expander("Round setup", expanded=current is None):
     a, b = st.columns(2)
     player = a.selectbox("Player", players, format_func=lambda p: f"{p.name} (ID {p.id})")
     level = b.selectbox("Level", levels, format_func=lambda lv: lv.name)
-    c, d, e = st.columns(3)
-    shooters = c.checkbox("Shooters pass the ball", value=True)
-    flashing = d.checkbox("Start-up light show")
-    test = e.checkbox("Test level (all 48 windows)")
-    st.button("Load round", type="primary", on_click=load_round,
-              args=(player, level, shooters, flashing, test))
+    st.button("Load round", type="primary", on_click=load_round, args=(player, level))
 
 if current:
     st.caption(f"{current['player'].name} · {current['level'].name}")

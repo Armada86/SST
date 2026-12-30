@@ -4,7 +4,7 @@ import pytest
 
 from sst.engine import Phase, RoundEngine, move_window
 from sst.models import Level, Player, Rotation, Selector
-from sst.planner import plan_round, test_round as all_windows
+from sst.planner import plan_round
 from sst.report import score_sheet
 
 
@@ -103,12 +103,6 @@ def test_moving_window_waits_then_steps():
     assert e.window == start
     e.tick(0.2)
     assert e.window == move_window(start, Rotation.COUNTER_CLOCKWISE)
-
-
-def test_test_level_visits_every_window():
-    e = engine(shots=all_windows())
-    e.tick(10_000)
-    assert e.balls_played == 48
 
 
 def test_offside_costs_points_once_per_ball():

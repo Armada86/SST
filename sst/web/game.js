@@ -222,9 +222,14 @@ function createGame(root, data, send) {
     const phase = engine.phase;
     if (phase === "firing") return [{ cell: shooterCell(cfg.shots[engine.ball - 1].shooter), colour: COLOURS.red }];
     if (phase === "flashing") {
-      const t = Math.floor(clock * 48) % 144;
-      const colour = [COLOURS.red, COLOURS.green, COLOURS.purple][Math.floor(t / 48)];
-      return [{ cell: windowCell((t % 48) + 1), colour }];
+      // Groups of lights chase round the ring, so some are in view wherever you look.
+      const step = Math.floor(clock * 16);
+      const colour = [COLOURS.red, COLOURS.green, COLOURS.purple][Math.floor(clock) % 3];
+      const lights = [];
+      for (let n = 0; n < 48; n++) {
+        if ((n + step) % 12 < 4) lights.push({ cell: windowCell(n + 1), colour });
+      }
+      return lights;
     }
     const colour = { green: COLOURS.green, purple: COLOURS.purple, goal: COLOURS.white, miss: COLOURS.red }[phase];
     return colour ? [{ cell: windowCell(engine.window), colour }] : [];
@@ -436,6 +441,7 @@ function createGame(root, data, send) {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     if (touch) setFull(true);
     engine.start();
+    if (engine.phase === "flashing") say("Get ready", cfg.seconds.flashing);
     handleEvents();
     refocus();
   };

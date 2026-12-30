@@ -35,11 +35,3 @@ def plan_round(level: Level, rng: random.Random | None = None) -> list[Shot]:
             )
         )
     return shots
-
-
-def test_round() -> list[Shot]:
-    """The old "Test Level": every window in turn, using shooter 1."""
-    return [Shot(ball=w, shooter=1, window=w, speed=1, angle=1) for w in WINDOWS]
-
-
-test_round.__test__ = False  # not a pytest test
