@@ -14,10 +14,12 @@
     <button data-f="stop">Stop</button>
     <button data-f="view">Top view</button>
     <button data-f="sound">Sound on</button>
+    <button data-f="quality">Quality: high</button>
     <button data-f="full" hidden>Exit</button>
   </div>
   <div class="stage">
     <canvas width="800" height="650" tabindex="0" aria-label="The training pitch"></canvas>
+    <canvas class="gl" aria-hidden="true"></canvas>
     <button class="go" data-f="go">&#9654; Start</button>
     <div class="pad" data-f="pad"><i data-f="knob"></i></div>
     <div class="acts">

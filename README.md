@@ -14,6 +14,9 @@ player steps across to trap it.
 
 - The game opens in a 3D view from behind the player, with a small map. A button
   switches to the top view.
+- The 3D view uses Three.js (bundled, MIT licence) for the crowd, grass,
+  materials, glowing lights, floodlight beams and colour grading. A button
+  switches between high and low quality; a slow phone is set to low by itself.
 - Move to the ball: tap the pitch, or use the arrow keys or WASD.
 - Turn: drag sideways, or Q and E. An arrow points to a lit window out of sight.
 - Kick: tap a window, on the wall or on the map. Space pauses.
@@ -49,7 +52,7 @@ players and levels.
 | File | Contents |
 | --- | --- |
 | `streamlit_app.py`, `views/`, `ui.py` | Dashboard pages |
-| `sst/web/` | The game drawn in the browser (`view3d.js` is the 3D view) |
+| `sst/web/` | The game drawn in the browser (`viewgl.js` draws the 3D view, `view3d.js` handles taps and stands in without WebGL) |
 | `sst/engine.py` | Round rules: timing, lamps, scoring, offside, moving windows |
 | `sst/planner.py` | Picks the shooter and window for each ball |
 | `sst/game.py` | Sends a round to the browser and scores what comes back |

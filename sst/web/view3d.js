@@ -458,6 +458,29 @@ function createView3D(ctx) {
     return hit;
   }
 
+  // Where each window is on screen, without drawing: for taps when the
+  // graphics-chip view is doing the drawing.
+  function locate({ player, yaw }) {
+    aim(player, yaw);
+    const playerDepth = VIEW.back, cells = [];
+    for (let column = 0; column < 28; column++) {
+      const p = polar(PITCH, angleOf(column));
+      const depth = toCamera(p.x, p.y, 0)[2];
+      if (depth >= playerDepth - 0.5) cells.push({ column, depth });
+    }
+    cells.sort((a, b) => b.depth - a.depth);
+    panels = [];
+    for (const { column } of cells) {
+      for (const level of ["low", "high"]) {
+        const [h0, h1] = LEVELS[level], high = level === "high";
+        const quad = clip(wallQuad(column, h0 - 0.1, h1 + 0.05));
+        if (quad.length < 3) continue;
+        panels.push({ points: quad,
+                      window: column % 7 === 0 ? null : (Math.floor(column / 7) * 6 + (column % 7) - 1) * 2 + (high ? 2 : 1) });
+      }
+    }
+  }
+
   // What is under a tap: a window, a spot on the pitch, or nothing.
   function pick(x, y) {
     if (!cam) return null;
@@ -479,5 +502,5 @@ function createView3D(ctx) {
     return Math.atan2(Math.sin(d), Math.cos(d));
   }
 
-  return { draw, pick, bearing };
+  return { draw, locate, pick, bearing };
 }

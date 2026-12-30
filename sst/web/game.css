@@ -13,6 +13,10 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; outline:
 canvas { border-radius: 10px; }
 .sst.top canvas { border-radius: 50%; }
 canvas:focus-visible { outline: 3px solid #c8481f; }
+/* The graphics-chip picture lies under the canvas that takes the taps. */
+.stage canvas { position: relative; z-index: 1; }
+.stage canvas.gl { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.stage canvas.gl[hidden] { display: none; }
 @media (max-width: 520px) { .hud { grid-template-columns: repeat(4, 1fr); } }
 
 .stage { position: relative; }
@@ -30,6 +34,7 @@ canvas:focus-visible { outline: 3px solid #c8481f; }
 @media (prefers-reduced-motion: reduce) { .stage .go { animation: none; } }
 .sst.full .buttons [data-f="start"] { display: none; }
 .pad, .acts { display: none; }
+.acts button, .stage .pad { z-index: 2; }
 
 /* Phone full screen: the pitch fills it and everything else floats on top. */
 .sst.full { position: fixed; inset: 0 auto auto 0; margin: 0; padding: 0; border: 0;

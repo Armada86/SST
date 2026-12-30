@@ -1,0 +1,545 @@
+// The 3D view drawn on the graphics chip with Three.js: instanced crowd and
+// grass, physically based materials with textures made here in code, glowing
+// lights, floodlight beams and colour grading. It uses the same camera as
+// view3d.js, which still handles taps and stands in if WebGL is unavailable.
+function createViewGL(canvas) {
+  const T = SSTHREE;
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.95;
+
+  const scene = new T.Scene();
+  const camera = new T.PerspectiveCamera((2 * Math.atan(400 / VIEW.focal) * 180) / Math.PI, 1, VIEW.near, 90);
+  let high = true, composer = null, frame = 0, size = "", rolled = 0, lastBall = null;
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const metres = (p) => [(p.x - MID) / METRE(), (p.y - MID) / METRE()];
+
+  // ---- textures made in code ------------------------------------------------
+  function texture(w, h, paint, { colour = true, repeat = null } = {}) {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    paint(c.getContext("2d"), w, h);
+    const t = new T.CanvasTexture(c);
+    if (colour) t.colorSpace = T.SRGBColorSpace;
+    if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...repeat); }
+    t.anisotropy = 4;
+    return t;
+  }
+  const speckle = (ctx, w, h, n, colours, long = 2) => {
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = colours[Math.floor(random() * colours.length)];
+      ctx.fillRect(random() * w, random() * h, 1.5, 1 + random() * long);
+    }
+  };
+  // A surface's bumps, worked out from the brightness of a painted pattern.
+  function normals(paint, w, h, strength, repeat) {
+    return texture(w, h, (ctx) => {
+      paint(ctx, w, h);
+      const src = ctx.getImageData(0, 0, w, h).data, out = ctx.createImageData(w, h);
+      const at = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const dx = (at(x - 1, y) - at(x + 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+        const len = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+        out.data.set([(dx / len + 1) * 127.5, (dy / len + 1) * 127.5, (1 / len + 1) * 127.5, 255], i);
+      }
+      ctx.putImageData(out, 0, 0);
+    }, { colour: false, repeat });
+  }
+  const grain = (ctx, w, h) => {
+    ctx.fillStyle = "#808080"; ctx.fillRect(0, 0, w, h);
+    speckle(ctx, w, h, w * 9, ["#555", "#777", "#999", "#bbb"], 4);
+  };
+
+  const standard = (opts) => new T.MeshStandardMaterial(opts);
+  const mesh = (geometry, material, parent = scene) => {
+    const m = new T.Mesh(geometry, material);
+    parent.add(m);
+    return m;
+  };
+  const flat = (m, y) => { m.rotation.x = -Math.PI / 2; m.position.y = y; return m; };
+  const text = (label, colour, w = 128, h = 64, px = 46) => texture(w, h, (ctx) => {
+    ctx.font = `800 ${px}px system-ui, sans-serif`;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+    ctx.lineWidth = 8; ctx.strokeStyle = "rgba(0,0,0,.75)";
+    ctx.strokeText(label, w / 2, h / 2);
+    ctx.fillStyle = colour;
+    ctx.fillText(label, w / 2, h / 2);
+  });
+  const decal = (map, w, h, parent, opts = {}) =>
+    mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, ...opts }), parent);
+
+  // The club badge arrives a moment later than everything else.
+  const badge = texture(512, 256, () => {});
+  const logo = new Image();
+  logo.onload = () => {
+    const c = badge.image, ctx = c.getContext("2d");
+    c.width = logo.naturalWidth; c.height = logo.naturalHeight;
+    ctx.drawImage(logo, 0, 0);
+    badge.dispose();
+    badge.needsUpdate = true;
+  };
+  logo.src = BADGE;
+  const badgeShape = 0.58;  // height over width
+
+  // ---- sky and light ----------------------------------------------------------
+  scene.background = texture(4, 256, (ctx) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, 256);
+    sky.addColorStop(0, "#03060d"); sky.addColorStop(0.45, "#15263c"); sky.addColorStop(1, "#05080a");
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 4, 256);
+  });
+  const pmrem = new T.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new T.RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.22;
+  scene.add(new T.HemisphereLight(0xbfd8ff, 0x1c3a22, 0.6));
+  for (const [x, y, z, power] of [[8, 14, 6, 0.95], [-9, 12, -7, 0.55]]) {
+    const sun = new T.DirectionalLight(0xfff2dd, power);
+    sun.position.set(x, y, z);
+    scene.add(sun);
+  }
+
+  // ---- pitch ------------------------------------------------------------------
+  const wall = PITCH / METRE();  // 6.75 m
+  const turf = (ctx, w, h) => {
+    for (let i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? "#2b8236" : "#35963f"; ctx.fillRect((i * w) / 8, 0, w / 8 + 1, h); }
+    speckle(ctx, w, h, 60000, ["#1f6b2a", "#3fa64a", "#57b552", "#256f2e"], 4);
+  };
+  flat(mesh(new T.CircleGeometry(wall, 96), standard({
+    map: texture(1024, 1024, turf), roughness: 0.95,
+    normalMap: normals(grain, 256, 256, 2.5, [14, 14]),
+  })), 0);
+  flat(mesh(new T.CircleGeometry(40, 64), standard({ color: 0x10261a, roughness: 1 })), -0.03);
+  const circle = CIRCLE / METRE();
+  flat(mesh(new T.RingGeometry(circle - 0.05, circle + 0.05, 96),
+            standard({ color: 0xcfd8cf, roughness: 0.9 })), 0.012);
+
+  // Blades of grass, all one shape drawn many times.
+  const blade = new T.BufferGeometry();
+  blade.setAttribute("position", new T.Float32BufferAttribute([-0.008, 0, 0, 0.008, 0, 0, 0, 0.055, 0], 3));
+  blade.setAttribute("normal", new T.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  const blades = new T.InstancedMesh(blade, standard({ side: T.DoubleSide, roughness: 1 }), 24000);
+  const dummy = new T.Object3D(), tint = new T.Color();
+  for (let i = 0; i < blades.count; i++) {
+    const r = Math.sqrt(random()) * (wall - 0.1), a = random() * Math.PI * 2;
+    dummy.position.set(r * Math.cos(a), 0, r * Math.sin(a));
+    dummy.rotation.set((random() - 0.5) * 0.6, random() * Math.PI, (random() - 0.5) * 0.6);
+    dummy.scale.setScalar(0.6 + random() * 0.8);
+    if (Math.abs(r - circle) < 0.07) dummy.scale.setScalar(0.001);  // keep the line clean
+    dummy.updateMatrix();
+    blades.setMatrixAt(i, dummy.matrix);
+    blades.setColorAt(i, tint.setHSL(0.34 + random() * 0.04, 0.6, 0.14 + random() * 0.1));
+  }
+  scene.add(blades);
+
+  // ---- the wall: 24 pairs of windows and 4 towers ------------------------------
+  const netMap = texture(256, 256, (ctx) => {
+    ctx.strokeStyle = "rgba(235,242,238,.85)"; ctx.lineWidth = 2;
+    for (let i = 0; i <= 9; i++) {
+      const p = (i * 256) / 9;
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 256); ctx.moveTo(0, p); ctx.lineTo(256, p); ctx.stroke();
+    }
+  });
+  const brushed = texture(256, 256, (ctx) => {
+    ctx.fillStyle = "#777"; ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = `rgba(${random() > 0.5 ? "255,255,255" : "0,0,0"},.18)`;
+      ctx.fillRect(random() * 256, random() * 256, 1, 20 + random() * 60);
+    }
+  }, { colour: false });
+  const chord = 2 * wall * Math.sin(COLUMN / 2);
+  const columns = [], glows = new Map(), aims = [];
+  const box = (w, h, d, material, x, y, z, parent) => {
+    const m = mesh(new T.BoxGeometry(w, h, d), material, parent);
+    m.position.set(x, y, z);
+    return m;
+  };
+  // A rectangle outline made of four bars.
+  function outline(w, y0, y1, thick, material, parent) {
+    const g = new T.Group();
+    box(w, thick, thick, material, 0, y0, 0, g);
+    box(w, thick, thick, material, 0, y1, 0, g);
+    box(thick, y1 - y0, thick, material, -w / 2, (y0 + y1) / 2, 0, g);
+    box(thick, y1 - y0, thick, material, w / 2, (y0 + y1) / 2, 0, g);
+    parent.add(g);
+    return g;
+  }
+  for (let column = 0; column < 28; column++) {
+    const a = angleOf(column), tower = column % 7 === 0, k = Math.floor(column / 7);
+    const g = new T.Group();  // its x runs along the wall, its z towards the middle
+    const r = wall * Math.cos(COLUMN / 2);
+    g.position.set(r * Math.cos(a), 0, r * Math.sin(a));
+    g.rotation.y = -Math.PI / 2 - a;
+    scene.add(g);
+    const metal = standard({ color: 0xd5dde3, metalness: 0.9, roughness: 0.38, roughnessMap: brushed });
+    const white = standard({ color: 0xd9dee2, roughness: 0.6, metalness: 0.05 });
+    for (const x of [-chord / 2, chord / 2]) box(0.045, 3.6, 0.09, metal, x, 1.8, 0, g);
+    for (const y of [0.11, 1.59, 3.08]) box(chord, 0.075, 0.09, metal, 0, y, 0, g);
+    box(chord, 0.5, 0.05, white, 0, 3.36, 0, g);
+    for (const level of ["low", "high"]) {
+      const up = level === "high", [h0, h1] = LEVELS[level], y = (h0 + h1) / 2;
+      const number = tower ? k * 2 + (up ? 2 : 1) : (k * 6 + (column % 7) - 1) * 2 + (up ? 2 : 1);
+      if (tower) {
+        box(chord, h1 - h0, 0.04, white, 0, y, 0, g);
+        const hole = SHOOTER_HEIGHT[level];
+        box(chord * 0.4, 0.5, 0.05, standard({ color: 0x141a20, roughness: 0.3, metalness: 0.6 }), 0, hole, 0.01, g);
+        decal(text("S" + number, "#ff6a3d"), 0.6, 0.3, g).position.set(0, hole + 0.36, 0.04);
+        if (up) decal(badge, 0.95, 0.95 * badgeShape, g, { map: badge }).position.set(0, 2.76, 0.05);
+      } else {
+        const net = decal(netMap, chord, h1 - h0, g, { side: T.DoubleSide, opacity: 0.6 });
+        net.position.set(0, y, 0);
+        decal(text(String(number), "#ffffff"), 0.56, 0.28, g).position.set(0, y, 0.03);
+      }
+      const light = new T.MeshBasicMaterial({ color: 0xffffff });
+      const veil = new T.MeshBasicMaterial({ transparent: true, opacity: 0.22, depthWrite: false, side: T.DoubleSide });
+      const glow = new T.Group();
+      outline(chord - 0.11, h0 + 0.05, h1 - 0.03, 0.055, light, glow);
+      mesh(new T.PlaneGeometry(chord - 0.11, h1 - h0 - 0.08), veil, glow).position.y = y + 0.01;
+      glow.position.z = 0.06;
+      glow.visible = false;
+      g.add(glow);
+      glows.set(column + level, { glow, light, veil });
+    }
+    const dashes = new T.Group(), yellow = new T.MeshBasicMaterial({ color: 0xffd21a });
+    const [bottom, top] = [LEVELS.low[0], LEVELS.high[1]];
+    for (let i = 0; i < 7; i++) for (const y of [bottom, top]) box(chord / 11, 0.035, 0.02, yellow, -chord / 2 + chord * (i + 0.5) / 7, y, 0, dashes);
+    for (let i = 0; i < 12; i++) for (const x of [-chord / 2 + 0.04, chord / 2 - 0.04]) box(0.035, 0.14, 0.02, yellow, x, bottom + (top - bottom) * (i + 0.5) / 12, 0, dashes);
+    dashes.position.z = 0.09;
+    dashes.visible = false;
+    g.add(dashes);
+    aims.push(dashes);
+    const materials = [];
+    g.traverse((o) => { if (o.material) materials.push([o.material, o.material.opacity, o.material.transparent]); });
+    columns.push({ g, x: g.position.x, z: g.position.z, materials, faint: false });
+  }
+
+  // ---- stands and crowd ---------------------------------------------------------
+  const concrete = standard({ color: 0x55636e, roughness: 0.95, side: T.BackSide,
+                              normalMap: normals(grain, 128, 128, 2, [60, 1]) });
+  for (let row = 0; row < STANDS.rows; row++) {
+    const radius = STANDS.radius + row * STANDS.depth + 0.25, top = STANDS.base + row * STANDS.rise;
+    const riser = mesh(new T.CylinderGeometry(radius, radius, STANDS.rise, 72, 1, true), concrete);
+    riser.position.y = top - STANDS.rise / 2;
+  }
+  const people = makeCrowd().flatMap((rowPeople, row) => rowPeople.map((p) => ({
+    ...p, r: STANDS.radius + row * STANDS.depth, y: STANDS.base + row * STANDS.rise })));
+  const bodies = new T.InstancedMesh(new T.CapsuleGeometry(0.17, 0.3, 2, 8), standard({ roughness: 0.85 }), people.length);
+  const heads = new T.InstancedMesh(new T.SphereGeometry(0.12, 8, 6), standard({ roughness: 0.75 }), people.length);
+  function seat(time) {
+    people.forEach((p, i) => {
+      const x = p.r * Math.cos(p.angle), z = p.r * Math.sin(p.angle);
+      const y = p.y + 0.06 * Math.max(0, Math.sin(time / 260 + p.phase));
+      dummy.rotation.set(0, -p.angle, 0);
+      dummy.scale.setScalar(1);
+      dummy.position.set(x, y + 0.34, z);
+      dummy.updateMatrix();
+      bodies.setMatrixAt(i, dummy.matrix);
+      dummy.position.y = y + 0.77;
+      dummy.updateMatrix();
+      heads.setMatrixAt(i, dummy.matrix);
+    });
+    bodies.instanceMatrix.needsUpdate = heads.instanceMatrix.needsUpdate = true;
+  }
+  people.forEach((p, i) => {
+    bodies.setColorAt(i, tint.set(SHIRTS[p.shirt]).multiplyScalar(0.34));
+    heads.setColorAt(i, tint.set(SKINS[p.skin]).multiplyScalar(0.45));
+  });
+  seat(0);
+  for (const crowdMesh of [bodies, heads]) { crowdMesh.frustumCulled = false; scene.add(crowdMesh); }
+
+  // ---- floodlights with visible beams -------------------------------------------
+  const beam = new T.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide,
+    vertexShader: `varying float along; varying float edge;
+      void main() {
+        along = uv.y;
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        edge = abs(dot(normalize(normalMatrix * normal), normalize(-view.xyz)));
+        gl_Position = projectionMatrix * view;
+      }`,
+    fragmentShader: `varying float along; varying float edge;
+      void main() {  // bright near the lamp, fading out and soft at the sides
+        gl_FragColor = vec4(vec3(0.62, 0.74, 1.0) * pow(along, 2.2) * pow(edge, 2.0) * 0.32, 1.0);
+      }`,
+  });
+  const lamp = new T.MeshBasicMaterial({ color: new T.Color(0xfff4d8).multiplyScalar(5) });
+  const steel = standard({ color: 0x39444d, metalness: 0.8, roughness: 0.5 });
+  const down = new T.Vector3(0, -1, 0);
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI / 8 + (i * Math.PI) / 4;
+    const from = new T.Vector3(19 * Math.cos(a), 9.2, 19 * Math.sin(a));
+    const aim = new T.Vector3(6 * Math.cos(a), 0, 6 * Math.sin(a));
+    box(0.2, 9.2, 0.2, steel, from.x, 4.6, from.z, scene);
+    const head = box(1.5, 0.55, 0.14, lamp, from.x, from.y + 0.2, from.z, scene);
+    head.lookAt(aim);
+    const way = aim.clone().sub(from), length = way.length() * 0.8;
+    way.normalize();
+    const cone = mesh(new T.CylinderGeometry(0.35, 2.8, length, 24, 1, true), beam);
+    cone.position.copy(from).addScaledVector(way, length / 2);
+    cone.quaternion.setFromUnitVectors(down, way);
+  }
+
+  // ---- ball ---------------------------------------------------------------------
+  // Black pentagons and white hexagons, painted point by point onto the sphere.
+  const ballMap = texture(512, 256, (ctx, w, h) => {
+    const f = (1 + Math.sqrt(5)) / 2, unit = (v) => { const l = Math.hypot(...v); return v.map((c) => c / l); };
+    const corners = [];
+    for (const i of [-1, 1]) for (const j of [-f, f]) corners.push(unit([0, i, j]), unit([i, j, 0]), unit([j, 0, i]));
+    const faces = [];
+    for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) faces.push(unit([i, j, k]));
+    for (const i of [-1 / f, 1 / f]) for (const j of [-f, f]) faces.push(unit([0, i, j]), unit([i, j, 0]), unit([j, 0, i]));
+    const patches = [...corners.map((c) => [c, 1.13]), ...faces.map((c) => [c, 1])];
+    const out = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const lat = (y / h) * Math.PI, lon = (x / w) * Math.PI * 2;
+      const p = [Math.sin(lat) * Math.cos(lon), Math.cos(lat), Math.sin(lat) * Math.sin(lon)];
+      let best = 9, next = 9, black = false;
+      patches.forEach(([c, weight], n) => {
+        const d = Math.acos(Math.min(1, p[0] * c[0] + p[1] * c[1] + p[2] * c[2])) * weight;
+        if (d < best) { next = best; best = d; black = n < 12; }
+        else if (d < next) next = d;
+      });
+      const v = next - best < 0.028 ? 110 : black ? 22 : 244;
+      out.data.set([v, v, v, 255], (y * w + x) * 4);
+    }
+    ctx.putImageData(out, 0, 0);
+  });
+  const ball = mesh(new T.SphereGeometry(0.125, 32, 20),
+                    standard({ map: ballMap, roughness: 0.32, envMapIntensity: 1.4 }));
+  const shade = texture(64, 64, (ctx) => {
+    const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+    g.addColorStop(0, "rgba(0,0,0,.6)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  });
+  const ballShadow = flat(decal(shade, 0.4, 0.4, scene), 0.07);
+  const axis = new T.Vector3();
+
+  // ---- player ---------------------------------------------------------------------
+  // Built facing +x: x is forward, y up and z to the player's right.
+  const figure = new T.Group(), upper = new T.Group();
+  scene.add(figure);
+  figure.add(upper);
+  const cloth = normals(grain, 128, 128, 0.8, [4, 4]);
+  const kit = {
+    white: standard({ color: 0xf4f4f1, roughness: 0.75, normalMap: cloth }),
+    black: standard({ color: 0x17130f, roughness: 0.6, normalMap: cloth }),
+    skin: standard({ color: 0xc68a63, roughness: 0.6 }),
+    hair: standard({ color: 0x2b1d16, roughness: 0.85 }),
+    boot: standard({ color: 0x121212, roughness: 0.25, metalness: 0.3 }),
+    lime: standard({ color: 0xd8f23a, roughness: 0.4 }),
+  };
+  const tube = (top, bottom, material, parent) => mesh(new T.CylinderGeometry(top, bottom, 1, 14, 1, true), material, parent);
+  const ballJoint = (r, material, parent) => mesh(new T.SphereGeometry(r, 14, 10), material, parent);
+  const torso = mesh(new T.CylinderGeometry(0.235, 0.19, 0.56, 24), kit.white, upper);
+  torso.position.y = 1.27;
+  torso.scale.x = 0.62;
+  const shoulders = ballJoint(0.235, kit.white, upper);
+  shoulders.position.y = 1.53;
+  shoulders.scale.set(0.62, 0.34, 1.12);
+  const hips = mesh(new T.CylinderGeometry(0.19, 0.2, 0.2, 20), kit.black, upper);
+  hips.position.y = 0.94;
+  hips.scale.x = 0.66;
+  const up = new T.Vector3(0, 1, 0), va = new T.Vector3(), vb = new T.Vector3();
+  function between(part, a, b, from = 0, to = 1) {  // stretch a tube along a limb
+    va.set(...a); vb.set(...b).sub(va);
+    const length = vb.length();
+    part.position.copy(va).addScaledVector(vb, (from + to) / 2);
+    part.scale.y = length * (to - from);
+    part.quaternion.setFromUnitVectors(up, vb.normalize());
+  }
+  // Stripes lying along the top of the shoulders.
+  const over = (x, z) => 1.533 + 0.08 * Math.sqrt(Math.max(0, 1 - (x / 0.146) ** 2 - (z / 0.263) ** 2));
+  for (const side of [-1, 1]) for (const x of [-0.08, -0.035, 0.035, 0.08]) {
+    const [inner, outer] = [0.07, 0.2];
+    between(tube(0.008, 0.008, kit.black, upper), [x, over(x, inner), side * inner], [x, over(x, outer), side * outer]);
+  }
+  const number = decal(text("10", "#17130f", 128, 128, 84), 0.27, 0.27, upper);
+  number.position.set(-0.146, 1.22, 0);
+  number.rotation.y = -Math.PI / 2;
+  for (const [x, y, w, turn] of [[-0.152, 1.43, 0.27, -1], [0.152, 1.4, 0.25, 1]]) {
+    const crest = decal(badge, w, w * badgeShape, upper);
+    crest.position.set(x, y, 0);
+    crest.rotation.y = (turn * Math.PI) / 2;
+  }
+  tube(0.052, 0.06, kit.skin, upper).position.y = 1.62;
+  upper.children.at(-1).scale.y = 0.1;
+  const head = ballJoint(0.125, kit.skin, upper);
+  head.position.y = 1.76;
+  head.scale.y = 1.12;
+  const hair = mesh(new T.SphereGeometry(0.133, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), kit.hair, upper);
+  hair.position.set(-0.008, 1.782, 0);
+  hair.rotation.z = 0.18;
+  for (const side of [-1, 1]) ballJoint(0.015, kit.black, upper).position.set(0.118, 1.77, side * 0.045);
+  const legs = [-1, 1].map((side) => ({
+    side, thigh: tube(0.082, 0.062, kit.skin, figure), short: tube(0.108, 0.09, kit.black, figure),
+    knee: ballJoint(0.062, kit.skin, figure), shin: tube(0.068, 0.05, kit.white, figure),
+    band: tube(0.072, 0.07, kit.black, figure), boot: new T.Group(),
+  }));
+  for (const leg of legs) {
+    const sole = mesh(new T.CapsuleGeometry(0.055, 0.13, 3, 10), kit.boot, leg.boot);
+    sole.rotation.z = Math.PI / 2;
+    sole.position.x = 0.05;
+    box(0.11, 0.018, 0.116, kit.lime, 0.05, 0.012, 0, leg.boot);
+    figure.add(leg.boot);
+  }
+  const arms = [-1, 1].map((side) => ({
+    side, upperArm: tube(0.055, 0.045, kit.skin, upper), sleeve: tube(0.082, 0.066, kit.white, upper),
+    cuff: tube(0.069, 0.068, kit.black, upper), elbow: ballJoint(0.045, kit.skin, upper),
+    forearm: tube(0.044, 0.034, kit.skin, upper), hand: ballJoint(0.047, kit.skin, upper),
+  }));
+  const figureShadow = flat(decal(shade, 1, 1, scene), 0.068);
+  const offside = flat(mesh(new T.TorusGeometry(0.46, 0.022, 8, 48),
+                            new T.MeshBasicMaterial({ color: new T.Color(0xff9f1a).multiplyScalar(1.6) })), 0.08);
+  const skins = [...Object.values(kit)];
+  figure.traverse((o) => { if (o.material && !skins.includes(o.material)) skins.push(o.material); });
+
+  function pose(state) {
+    const { run, stride, kick } = state, swung = Math.sin(Math.PI * kick);
+    upper.position.y = 0.05 * run * Math.abs(Math.sin(stride));
+    for (const leg of legs) {
+      const phase = stride + (leg.side > 0 ? 0 : Math.PI), k = leg.side > 0 ? swung : 0;
+      const lift = run * Math.max(0, Math.sin(phase)), swing = run * Math.cos(phase);
+      const hip = [0, 0.93, leg.side * 0.11];
+      const foot = [0.36 * swing + 0.62 * k - 0.05 * lift, 0.09 + 0.26 * lift + 0.5 * k, leg.side * 0.13];
+      const knee = [(hip[0] + foot[0]) / 2 + 0.09 + 0.13 * lift - 0.04 * k,
+                    (hip[1] + foot[1]) / 2 + 0.02, leg.side * 0.125];
+      between(leg.thigh, hip, knee);
+      between(leg.short, hip, knee, -0.04, 0.62);
+      between(leg.shin, knee, foot);
+      between(leg.band, knee, foot, 0.04, 0.13);
+      leg.knee.position.set(...knee);
+      leg.boot.position.set(foot[0], foot[1] - 0.03, foot[2]);
+      leg.boot.rotation.z = 0.7 * k - 0.6 * lift;
+    }
+    for (const arm of arms) {
+      const forward = run * Math.sin(stride + (arm.side > 0 ? Math.PI : 0));
+      const shoulder = [0, 1.51, arm.side * 0.255];
+      const elbow = [0.17 * forward, 1.21 + 0.04 * run + 0.08 * swung, arm.side * (0.34 + 0.02 * run + 0.16 * swung)];
+      const hand = [0.34 * forward + 0.1 * run, 0.93 + 0.17 * run + 0.1 * forward + 0.24 * swung,
+                    arm.side * (0.37 + 0.34 * swung)];
+      between(arm.upperArm, shoulder, elbow);
+      between(arm.sleeve, shoulder, elbow, -0.06, 0.6);
+      between(arm.cuff, shoulder, elbow, 0.52, 0.64);
+      between(arm.forearm, elbow, hand);
+      arm.elbow.position.set(...elbow);
+      arm.hand.position.set(...hand);
+    }
+  }
+
+  // ---- finishing: bloom, then colour grading --------------------------------------
+  const grade = {
+    uniforms: { tDiffuse: { value: null }, flash: { value: 0 } },
+    vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 at;
+      void main() {  // a televised night match: richer, cool shadows, warm lights
+        vec3 c = texture2D(tDiffuse, at).rgb;
+        float light = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = mix(vec3(light), c, 1.14);
+        c = (c - 0.5) * 1.08 + 0.5;
+        c *= mix(vec3(0.93, 0.99, 1.09), vec3(1.07, 1.01, 0.93), smoothstep(0.15, 0.8, light));
+        c *= 1.0 - 0.3 * smoothstep(0.35, 0.85, distance(at, vec2(0.5)));
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  };
+  function effects(width, height) {
+    composer?.dispose();
+    const target = new T.WebGLRenderTarget(width, height, { type: T.HalfFloatType, samples: 4 });
+    composer = new T.EffectComposer(renderer, target);
+    composer.addPass(new T.RenderPass(scene, camera));
+    composer.addPass(new T.UnrealBloomPass(new T.Vector2(width, height), 0.42, 0.4, 1.15));
+    composer.addPass(new T.OutputPass());
+    composer.addPass(new T.ShaderPass(grade));
+  }
+
+  // Low quality: fewer pixels and no grass blades, bloom or grading pass.
+  function setQuality(value) {
+    high = value;
+    size = "";
+    blades.visible = high;
+    canvas.style.filter = high ? "" : "saturate(1.12) contrast(1.05)";
+  }
+
+  function resize(width) {
+    const shown = (canvas.clientHeight || VIEW.height) * (window.devicePixelRatio || 1);
+    const height = Math.round(high ? Math.min(Math.max(shown, VIEW.height), 1000) : VIEW.height * 0.85);
+    const key = `${width}x${height}`;
+    if (key === size) return;
+    size = key;
+    const across = Math.round((width * height) / VIEW.height);
+    renderer.setSize(across, height, false);
+    // The horizon sits at the same height as in the flat view.
+    camera.aspect = width / 800;
+    camera.setViewOffset(width, 800, 0, 400 - VIEW.horizon, width, VIEW.height);
+    if (high) effects(across, height);
+  }
+
+  function draw({ player, pose: body, yaw, ball: at, lit, outside, aimed }, width, time) {
+    resize(width);
+    const fx = Math.cos(yaw), fz = Math.sin(yaw), [px, pz] = metres(player);
+    camera.position.set(px - fx * VIEW.back, VIEW.eye, pz - fz * VIEW.back);
+    camera.lookAt(camera.position.x + fx, VIEW.eye, camera.position.z + fz);
+    const depth = (x, z) => (x - camera.position.x) * fx + (z - camera.position.z) * fz;
+
+    columns.forEach((c, i) => {
+      const faint = depth(c.x, c.z) < VIEW.back - 0.5;  // between camera and player
+      aims[i].visible = i === aimed;
+      if (faint === c.faint) return;
+      c.faint = faint;
+      for (const [m, opacity, transparent] of c.materials) {
+        m.opacity = faint ? opacity * 0.12 : opacity;
+        m.transparent = faint || transparent;
+        m.depthWrite = !faint && !transparent;
+        m.needsUpdate = true;
+      }
+    });
+    for (const g of glows.values()) g.glow.visible = false;
+    for (const { cell, colour } of lit) {
+      const g = glows.get(cell.column + (cell.high ? "high" : "low"));
+      g.glow.visible = true;
+      g.light.color.set(colour).multiplyScalar(colour === COLOURS.white ? 1.8 : 2.6);
+      g.veil.color.set(colour);
+    }
+
+    pose(body);
+    figure.position.set(px, 0, pz);
+    figure.rotation.y = -player.face;
+    figureShadow.position.set(px, figureShadow.position.y, pz);
+    offside.position.set(px, offside.position.y, pz);
+    offside.visible = outside;
+
+    ball.visible = ballShadow.visible = Boolean(at);
+    let hiding = false;
+    if (at) {
+      const [bx, bz] = metres(at);
+      ball.position.set(bx, Math.max(0.125, at.h), bz);
+      ballShadow.position.set(bx, ballShadow.position.y, bz);
+      if (lastBall) {  // roll it by the distance it travelled
+        const dx = bx - lastBall[0], dz = bz - lastBall[1], moved = Math.hypot(dx, dz);
+        if (moved > 1e-4 && moved < 1.5) ball.rotateOnWorldAxis(axis.set(dz, 0, -dx).normalize(), moved / 0.125);
+      }
+      lastBall = [bx, bz];
+      // See through the player when they would hide the ball.
+      const side = (x, z) => ((z - camera.position.z) * fx - (x - camera.position.x) * fz) / depth(x, z);
+      hiding = !at.held && depth(bx, bz) > VIEW.back && Math.abs(side(bx, bz) - side(px, pz)) < 0.45 / VIEW.back;
+    } else lastBall = null;
+    for (const m of skins) {
+      const transparent = hiding || Boolean(m.map);
+      if (m.transparent !== transparent) m.needsUpdate = true;
+      m.transparent = transparent;
+      m.opacity = hiding ? 0.4 : 1;
+    }
+
+    if (high && frame++ % 2 === 0) seat(time);
+    if (high) composer.render();
+    else renderer.render(scene, camera);
+  }
+
+  function dispose() {
+    composer?.dispose();
+    pmrem.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }
+
+  setQuality(true);
+  return { draw, setQuality, dispose };
+}

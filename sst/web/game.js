@@ -51,6 +51,20 @@ function createGame(root, data, send) {
   const ctx = canvas.getContext("2d");
   const engine = createEngine(cfg);
   const view3d = createView3D(ctx);
+  // The richer view needs WebGL; without it the flat drawing is used.
+  // A fresh canvas each round: a released graphics context cannot be reused.
+  const oldCanvas = root.querySelector("canvas.gl"), glCanvas = oldCanvas.cloneNode();
+  oldCanvas.replaceWith(glCanvas);
+  let gl = null, high = localStorage.getItem("sst-quality") !== "low", slow = 0, frames = 0;
+  try {
+    gl = createViewGL(glCanvas);
+    gl.setQuality(high);
+  } catch (error) {
+    console.warn("3D graphics unavailable, using the simple view:", error);
+  }
+  const dropGl = () => { gl = null; glCanvas.hidden = true; $("quality").hidden = true; };
+  if (!gl) dropGl();
+  glCanvas.addEventListener("webglcontextlost", dropGl);
   let is3d = true, yaw = -Math.PI / 2, yawGoal = null, press = null;
   const touch = window.matchMedia("(pointer: coarse)").matches;
   let full = false, turned = false, stick = null;
@@ -332,6 +346,7 @@ function createGame(root, data, send) {
     VIEW.width = is3d ? width : SIZE;
     MAP.x = width - 88;
     ctx.clearRect(0, 0, width, height);
+    if (gl) glCanvas.hidden = !is3d;
     if (is3d) {
       const scene = ball && { x: ball.x, y: ball.y, h: ballHeight(), held: ball.held };
       if (scene?.held) {  // at the player's right foot, where it can be seen
@@ -341,8 +356,12 @@ function createGame(root, data, send) {
         scene.y = player.y + Math.cos(yaw) * 16 + Math.sin(player.face) * 22 * touched;
         scene.h += 0.07 * Math.sin(touched * Math.PI);
       }
-      view3d.draw({ player, pose, yaw, ball: scene, lit: litCells(), outside: isOutside(),
-                    aimed: full ? aimedColumn() : null });
+      const view = { player, pose, yaw, ball: scene, lit: litCells(), outside: isOutside(),
+                     aimed: full ? aimedColumn() : null };
+      if (gl) {
+        view3d.locate(view);
+        gl.draw(view, width, performance.now());
+      } else view3d.draw(view);
       const arrow = offScreen();
       if (arrow) {
         const x = arrow.side < 0 ? 34 : width - 34;
@@ -405,7 +424,24 @@ function createGame(root, data, send) {
     $("full").hidden = false;
   }
 
+  // A phone that cannot keep up is moved to low quality, once.
+  function watchSpeed(seconds) {
+    if (!gl || !high || !is3d || !full || document.hidden) return;
+    slow += seconds;
+    frames += 1;
+    if (slow < 4) return;
+    if (frames / slow < 28 && localStorage.getItem("sst-quality") === null) setQuality(false);
+    slow = frames = 0;
+  }
+  function setQuality(value) {
+    high = value;
+    gl?.setQuality(high);
+    $("quality").textContent = high ? "Quality: high" : "Quality: low";
+  }
+  setQuality(high);
+
   function loop(now) {
+    if (last !== null) watchSpeed(Math.min(1, (now - last) / 1000));
     const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
     last = now;
     if (!engine.paused) {
@@ -482,6 +518,11 @@ function createGame(root, data, send) {
   $("pause").onclick = () => { togglePause(); refocus(); };
   $("stop").onclick = () => { engine.stop(); handleEvents(); };
   $("sound").onclick = () => { muted = !muted; $("sound").textContent = muted ? "Sound off" : "Sound on"; };
+  $("quality").onclick = () => {
+    setQuality(!high);
+    localStorage.setItem("sst-quality", high ? "high" : "low");
+    refocus();
+  };
   $("full").onclick = () => {
     // Leaving ends a round in play, and what was played is saved.
     if (engine.phase !== "finished" && engine.phase !== "ready") { engine.stop(); handleEvents(); }
@@ -626,6 +667,7 @@ function createGame(root, data, send) {
     window.removeEventListener("resize", fit);
     setFull(false);
     audio?.close();
+    gl?.dispose();
   };
   return { roundId: data.roundId, destroy };
 }

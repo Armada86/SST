@@ -18,7 +18,8 @@ def game_component():
     return st.components.v2.component(
         "sst_game", html=read("game.html"), css=read("game.css"),
         js=f'const BADGE = "data:image/png;base64,{badge}";\n'
-           + read("engine.js") + read("view3d.js") + read("game.js"),
+           + read("three.bundle.js") + read("engine.js") + read("view3d.js")
+           + read("viewgl.js") + read("game.js"),
     )
 
 
