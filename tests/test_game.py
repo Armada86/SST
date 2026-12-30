@@ -80,7 +80,16 @@ def test_faster_passes_travel_further():
     spots = json.loads(done.stdout)
     means = [sum(s["along"] for s in speed) / len(speed) for speed in spots]
     assert means == sorted(means, reverse=True)  # each step goes further from the shooter
-    outside = [sum(s["along"] ** 2 + s["across"] ** 2 > 1 for s in speed) / len(speed)
-               for speed in spots]
-    assert outside[:3] == [0, 0, 0]
-    assert 0.4 < outside[3] < 0.65
+
+    def gets_out(spot):
+        """Ends outside the circle without touching a player left in the middle.
+        Lengths are in circle radii; the shooter is 1 / 0.326 of them away."""
+        x, y = 1 / 0.326, 0.0
+        dx, dy = spot["along"] - x, spot["across"] - y
+        t = max(0.0, min(1.0, -(x * dx + y * dy) / (dx * dx + dy * dy)))
+        trapped = (x + t * dx) ** 2 + (y + t * dy) ** 2 <= 0.2 ** 2  # the player's reach
+        return not trapped and spot["along"] ** 2 + spot["across"] ** 2 > 1
+
+    out = [sum(map(gets_out, speed)) / len(speed) for speed in spots]
+    assert out[:3] == [0, 0, 0]
+    assert 0.4 < out[3] < 0.65
