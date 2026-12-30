@@ -1,7 +1,7 @@
 // Top view of the pitch. 28 wall columns: every 7th is a shooting tower, the
 // rest are windows. Inner ring = low, outer ring = high.
 const SIZE = 800, MID = SIZE / 2;
-const PITCH = 290, RING = 50, CIRCLE = PITCH * 0.3;
+const PITCH = 290, RING = 50, CIRCLE = PITCH * 0.326;  // as on the real pitch
 const COLUMN = (Math.PI * 2) / 28;
 const REACH = CIRCLE * 0.2, WALK = CIRCLE * 1.8, KICK_SECONDS = 0.45;
 const PASS_SECONDS = { 1: 2.2, 2: 1.8, 3: 1.4, 4: 1.1 };
