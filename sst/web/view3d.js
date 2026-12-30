@@ -6,6 +6,7 @@ const VIEW = { width: 800, height: 650, horizon: 250, focal: 720, eye: 2.4, back
 const LEVELS = { low: [0.17, 1.55], high: [1.62, 3.03] };
 const SHOOTER_HEIGHT = { low: 0.65, high: 1.91 };
 const WALL_TOP = 3.6;
+const SWING_SECONDS = 0.55;  // how long a kicking leg takes to swing and return
 // Stands behind the machine, in metres. The camera never gets further than
 // 11.55 m from the centre, so they start outside that.
 const STANDS = { rows: 12, radius: 12.2, depth: 0.9, base: 0.7, rise: 0.75, parts: 48 };
@@ -284,11 +285,35 @@ function createView3D(ctx) {
 
   // The team kit: white V-neck shirt with black cuffs and shoulder stripes,
   // black shorts, white socks. Sizes are metres from the player's feet.
-  function drawPlayer(player, outside, away) {
+  function drawPlayer(player, pose, yaw, outside, away) {
     const c = toCamera(player.x, player.y, 0);
     if (c[2] < VIEW.near) return;
     const [x, y] = project(c), m = VIEW.focal / c[2];  // pixels per metre
-    const at = ([px, py]) => [x + px * m, y - py * m];
+    const { run, stride, kick } = pose;
+    const swung = Math.sin(Math.PI * kick);             // 0 at rest, 1 mid-kick
+    const across = Math.sin(player.face - yaw);         // heading left or right
+    const bob = 0.05 * run * Math.abs(Math.sin(stride));  // the body rises each step
+    const lifted = (py) => py + (py > 0.55 ? bob : 0);
+    const at = ([px, py]) => [x + px * m, y - lifted(py) * m];
+    // Where each knee, foot, elbow and hand is now. Side +1 is the right of the
+    // screen, and that leg does the kicking.
+    const legs = [-1, 1].map((side) => {
+      const phase = stride + (side > 0 ? 0 : Math.PI);
+      const up = run * Math.max(0, Math.sin(phase));    // this foot is off the ground
+      const swing = run * Math.cos(phase) * across;     // seen when running sideways
+      const k = side > 0 ? swung : 0;
+      return { side,
+        knee: [side * (0.14 - 0.02 * k) + 0.2 * swing + 0.22 * k * across, 0.45 + 0.13 * up + 0.17 * k],
+        foot: [side * (0.165 - 0.08 * k) + 0.4 * swing + 0.5 * k * across, 0.1 + 0.36 * up + 0.55 * k] };
+    });
+    const arms = [-1, 1].map((side) => {
+      const forward = run * Math.sin(stride + (side > 0 ? Math.PI : 0));  // opposite the leg
+      return { side,
+        elbow: [side * (0.36 + 0.07 * run + 0.14 * swung) + 0.08 * forward * across,
+                1.1 + 0.07 * forward + 0.12 * swung],
+        hand: [side * (0.375 + 0.07 * run + 0.3 * swung) + 0.22 * forward * across,
+               0.89 + 0.16 * run + 0.24 * forward + 0.28 * swung] };
+    });
     const shape = (points, colour) => {
       path(points.map(at));
       ctx.fillStyle = colour;
@@ -323,19 +348,30 @@ function createView3D(ctx) {
       ctx.lineWidth = 4;
       ctx.stroke();
     }
-    for (const side of [-1, 1]) {
-      limb([side * 0.11, 0.62], [side * 0.14, 0.45], 0.13, SKIN);
-      limb([side * 0.14, 0.45], [side * 0.165, 0.1], 0.12, WHITE);
-      const sock = side * 0.14;                                          // sock top
-      shape([[sock - 0.062, 0.455], [sock + 0.062, 0.455], [sock + 0.064, 0.415], [sock - 0.06, 0.415]], BLACK);
-      oval(side * 0.175, 0.055, 0.095, 0.055, BLACK);
-      limb([side * 0.13, 0.075], [side * 0.22, 0.075], 0.018, "#d8f23a");
+    for (const { side, knee, foot } of legs) {
+      limb([side * 0.11, 0.62], knee, 0.13, SKIN);
+      limb(knee, foot, 0.12, WHITE);
+      const sock = (t) => [knee[0] + (foot[0] - knee[0]) * t, knee[1] + (foot[1] - knee[1]) * t];
+      ctx.beginPath();                                    // band at the sock top
+      ctx.moveTo(...at(sock(0.03)));
+      ctx.lineTo(...at(sock(0.13)));
+      ctx.lineWidth = 0.124 * m;
+      ctx.strokeStyle = BLACK;
+      ctx.stroke();
+      const [bx, by] = [foot[0] + side * 0.01, foot[1] - 0.045];
+      oval(bx, by, 0.095, 0.055, BLACK);
+      limb([bx - side * 0.045, by + 0.02], [bx + side * 0.045, by + 0.02], 0.018, "#d8f23a");
     }
-    shape([[-0.22, 1.02], [0.22, 1.02], [0.25, 0.6], [0.035, 0.6], [0, 0.8], [-0.035, 0.6], [-0.25, 0.6]], BLACK);
-    for (const side of [-1, 1]) limb([side * 0.2, 0.98], [side * 0.225, 0.63], 0.022, WHITE);
-    for (const side of [-1, 1]) {
-      limb([side * 0.3, 1.3], [side * 0.37, 0.93], 0.085, SKIN);
-      oval(side * 0.375, 0.89, 0.045, 0.055, SKIN);
+    // Each leg of the shorts follows its knee.
+    const [hemL, hemR] = legs.map(({ side, knee }) => [(knee[0] - side * 0.14) * 0.6, (knee[1] - 0.45) * 0.7]);
+    shape([[-0.22, 1.02], [0.22, 1.02], [0.25 + hemR[0], 0.6 + hemR[1]], [0.035 + hemR[0], 0.6 + hemR[1]],
+           [0, 0.8], [-0.035 + hemL[0], 0.6 + hemL[1]], [-0.25 + hemL[0], 0.6 + hemL[1]]], BLACK);
+    limb([-0.2, 0.98], [-0.225 + hemL[0], 0.63 + hemL[1]], 0.022, WHITE);
+    limb([0.2, 0.98], [0.225 + hemR[0], 0.63 + hemR[1]], 0.022, WHITE);
+    for (const { side, elbow, hand } of arms) {
+      limb([side * 0.3, 1.3], elbow, 0.085, SKIN);
+      limb(elbow, hand, 0.075, SKIN);
+      oval(hand[0], hand[1], 0.045, 0.055, SKIN);
     }
     limb([0, 1.55], [0, 1.64], 0.12, SKIN);
     shape([[-0.09, 1.57], [0.09, 1.57], [0.27, 1.5], [0.37, 1.22], [0.27, 1.17], [0.22, 1.33],
@@ -351,12 +387,12 @@ function createView3D(ctx) {
     ctx.textBaseline = "middle";
     if (logo.complete && logo.naturalWidth) {
       const width = (away ? 0.34 : 0.3) * m, height = (width * logo.naturalHeight) / logo.naturalWidth;
-      ctx.drawImage(logo, x - width / 2, y - (away ? 1.45 : 1.37) * m, width, height);
+      ctx.drawImage(logo, x - width / 2, y - lifted(away ? 1.45 : 1.37) * m, width, height);
     }
     if (away) {
       ctx.fillStyle = BLACK;
       ctx.font = `800 ${0.2 * m}px system-ui, sans-serif`;
-      ctx.fillText("10", x, y - 1.14 * m);
+      ctx.fillText("10", x, y - lifted(1.14) * m);
     }
     ctx.restore();
     if (away) {
@@ -385,7 +421,7 @@ function createView3D(ctx) {
     drawSoccerBall(ctx, x, y, r, (ball.x + ball.y) / 25);
   }
 
-  function draw({ player, yaw, ball, lit, outside, aimed }) {
+  function draw({ player, pose, yaw, ball, lit, outside, aimed }) {
     const away = Math.cos(player.face - yaw) >= -0.2;  // we see the player's back
     aim(player, yaw);
     const sky = ctx.createLinearGradient(0, 0, 0, VIEW.horizon);
@@ -408,7 +444,7 @@ function createView3D(ctx) {
       const [bx] = project(toCamera(ball.x, ball.y, ball.h)), [px] = project(toCamera(player.x, player.y, 0));
       if (Math.abs(bx - px) < 0.45 * VIEW.focal / VIEW.back) ctx.globalAlpha = 0.4;
     }
-    drawPlayer(player, outside, away);
+    drawPlayer(player, pose, yaw, outside, away);
     ctx.globalAlpha = 1;
     if (ball && !behind) drawBall(ball);
   }

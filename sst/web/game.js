@@ -56,6 +56,9 @@ function createGame(root, data, send) {
   let full = false, turned = false, stick = null;
   const keys = new Set();
   const player = { x: MID, y: MID, goal: null, face: -Math.PI / 2 };
+  // How the body is moving: where in the step, how hard (0 standing, 1 running)
+  // and how far through a kick (1 = not kicking).
+  const pose = { stride: 0, run: 0, kick: 1 };
   let ball = null, seen = 0, frame = 0, last = null, sent = false, muted = false;
   let note = "", noteFor = 0, flash = 0, clock = 0, audio = null;
 
@@ -165,6 +168,15 @@ function createGame(root, data, send) {
     }
   }
 
+  // Legs and arms follow the ground actually covered, so they never slide.
+  function animate(dt, from) {
+    const covered = dist(player, from);
+    const pace = dt ? Math.min(1, covered / (WALK * dt)) : 0;
+    pose.run += (pace - pose.run) * Math.min(1, dt * 12);
+    pose.stride += (covered / METRE() / 1.5) * Math.PI * 2;  // 1.5 m per two steps
+    pose.kick = Math.min(1, pose.kick + dt / SWING_SECONDS);
+  }
+
   function moveBall(dt) {
     if (!ball) return;
     if (ball.kick) {
@@ -200,6 +212,7 @@ function createGame(root, data, send) {
     ball.kick = { from: { x: ball.x, y: ball.y }, to, t: 0, window };
     player.face = Math.atan2(to.y - player.y, to.x - player.x);
     player.goal = null;
+    pose.kick = 0;
     yawGoal = player.face;
     beep(330, 0.08);
   }
@@ -322,10 +335,13 @@ function createGame(root, data, send) {
     if (is3d) {
       const scene = ball && { x: ball.x, y: ball.y, h: ballHeight(), held: ball.held };
       if (scene?.held) {  // at the player's right foot, where it can be seen
-        scene.x = player.x - Math.sin(yaw) * 16;
-        scene.y = player.y + Math.cos(yaw) * 16;
+        // Dribbling: each touch of the right foot pushes it a little ahead.
+        const touched = (1 - Math.cos(pose.stride)) / 2 * pose.run;
+        scene.x = player.x - Math.sin(yaw) * 16 + Math.cos(player.face) * 22 * touched;
+        scene.y = player.y + Math.cos(yaw) * 16 + Math.sin(player.face) * 22 * touched;
+        scene.h += 0.07 * Math.sin(touched * Math.PI);
       }
-      view3d.draw({ player, yaw, ball: scene, lit: litCells(), outside: isOutside(),
+      view3d.draw({ player, pose, yaw, ball: scene, lit: litCells(), outside: isOutside(),
                     aimed: full ? aimedColumn() : null });
       const arrow = offScreen();
       if (arrow) {
@@ -397,7 +413,9 @@ function createGame(root, data, send) {
       noteFor -= dt;
       flash = Math.max(0, flash - dt);
       turn(dt);
+      const from = { x: player.x, y: player.y };
       if (engine.phase !== "ready" && engine.phase !== "finished") movePlayer(dt);
+      animate(dt, from);
       engine.tick(dt);
       handleEvents();
       moveBall(dt);
