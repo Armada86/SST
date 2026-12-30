@@ -35,3 +35,24 @@ def test_details_open_only_on_load_or_new(page, field, monkeypatch):
     at.text_input[[t.label for t in at.text_input].index(field)].input("Saved one")
     next(b for b in at.button if b.label == "Save").click().run()
     assert not at.exception and shown() == ["Saved one"]
+
+
+def test_built_in_levels_are_read_only(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    st.cache_resource.clear()
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at.switch_page("views/levels.py").run()
+    save = lambda: next(b for b in at.button if b.label == "Save")
+    deletable = lambda: any(b.label == "Delete level" for b in at.button)
+
+    at.button(key="level_load").click().run()
+    inputs = [*at.number_input, *at.radio, *at.multiselect, *at.slider]
+    assert inputs and all(w.disabled for w in inputs) and save().disabled
+    assert not deletable()
+
+    at.button(key="level_new").click().run()
+    at.text_input[0].input("Mine")
+    save().click().run()
+    inputs = [*at.number_input, *at.radio, *at.multiselect, *at.slider]
+    assert not at.exception and not any(w.disabled for w in inputs)
+    assert not save().disabled and deletable()
