@@ -10,7 +10,7 @@ function createViewGL(canvas) {
 
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera((2 * Math.atan(400 / VIEW.focal) * 180) / Math.PI, 1, VIEW.near, 90);
-  let high = true, composer = null, scenePass = null, intro = null, frame = 0, size = "", rolled = 0, lastBall = null;
+  let high = true, composer = null, scenePass = null, bloom = null, intro = null, frame = 0, size = "", rolled = 0, lastBall = null;
   let seed = 11;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const metres = (p) => [(p.x - MID) / METRE(), (p.y - MID) / METRE()];
@@ -109,6 +109,8 @@ function createViewGL(canvas) {
     normalMap: normals(grain, 256, 256, 2.5, [14, 14]),
   })), 0);
   flat(mesh(new T.CircleGeometry(40, 64), standard({ color: 0x10261a, roughness: 1 })), -0.03);
+  // Turf runs on outside the windows, to the channel at the net.
+  flat(mesh(new T.RingGeometry(wall, BELT.radius - 0.2, 128), standard({ color: 0x236b2d, roughness: 0.95 })), -0.005);
   const circle = CIRCLE / METRE();
   flat(mesh(new T.RingGeometry(circle - 0.05, circle + 0.05, 96),
             standard({ color: 0xcfd8cf, roughness: 0.9 })), 0.012);
@@ -174,9 +176,11 @@ function createViewGL(canvas) {
     g.position.set(r * Math.cos(a), 0, r * Math.sin(a));
     g.rotation.y = -Math.PI / 2 - a;
     scene.add(g);
-    const metal = standard({ color: 0xd5dde3, metalness: 0.9, roughness: 0.38, roughnessMap: brushed });
+    const metal = standard({ color: 0xd5dde3, metalness: 0.85, roughness: 0.9, roughnessMap: brushed });
     const white = standard({ color: 0xd9dee2, roughness: 0.6, metalness: 0.05 });
     for (const x of [-chord / 2, chord / 2]) box(0.045, 3.6, 0.09, metal, x, 1.8, 0, g);
+    const sensor = standard({ color: 0xe3ad10, roughness: 0.45 });  // the goal sensors, behind the posts
+    for (const x of [-chord / 2 + 0.05, chord / 2 - 0.05]) box(0.04, 2.86, 0.04, sensor, x, 1.6, -0.075, g);
     for (const y of [0.11, 1.59, 3.08]) box(chord, 0.075, 0.09, metal, 0, y, 0, g);
     box(chord, 0.5, 0.05, white, 0, 3.36, 0, g);
     if (!tower) {
@@ -226,7 +230,7 @@ function createViewGL(canvas) {
       ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 256); ctx.moveTo(0, p); ctx.lineTo(256, p); ctx.stroke();
     }
   }, { repeat: [2, 3] });
-  const frameSteel = standard({ color: 0x9aa7b0, metalness: 0.85, roughness: 0.45 });
+  const frameSteel = standard({ color: 0x9aa7b0, metalness: 0.8, roughness: 0.62 });
   const span = 2 * FRAME.radius * Math.sin(Math.PI / 24);
   const bays = Array.from({ length: 24 }, (_, i) => {
     const a = ((i + 0.5) / 24) * Math.PI * 2, r = FRAME.radius * Math.cos(Math.PI / 24);
@@ -247,12 +251,13 @@ function createViewGL(canvas) {
     flat(mesh(new T.TorusGeometry(radius, 0.022, 6, 160), frameSteel), 0.05);
   }
   const slats = new T.InstancedMesh(new T.BoxGeometry(0.38, 0.02, 0.06), frameSteel, 240);
-  const orange = standard({ color: 0xd9641e, metalness: 0.6, roughness: 0.45 });
+  const redSteel = standard({ color: 0x7e3a2c, metalness: 0.45, roughness: 0.5 });
+  const lifts = [];
   for (let k = 0; k < 4; k++) {  // an elevator behind each tower
     const a = -Math.PI / 2 - (k * Math.PI) / 2;
     for (const off of [-0.17, 0.17]) {
-      box(0.05, BELT.lift, 0.05, orange, (BELT.radius + 0.05) * Math.cos(a) - off * Math.sin(a), BELT.lift / 2,
-          (BELT.radius + 0.05) * Math.sin(a) + off * Math.cos(a), scene);
+      lifts.push(box(0.05, BELT.lift, 0.05, redSteel, (BELT.radius + 0.05) * Math.cos(a) - off * Math.sin(a), BELT.lift / 2,
+                     (BELT.radius + 0.05) * Math.sin(a) + off * Math.cos(a), scene));
     }
   }
 
@@ -513,7 +518,8 @@ function createViewGL(canvas) {
     composer = new T.EffectComposer(renderer, target);
     scenePass = new T.RenderPass(scene, camera);
     composer.addPass(scenePass);
-    composer.addPass(new T.UnrealBloomPass(new T.Vector2(width, height), 0.42, 0.4, 1.15));
+    bloom = new T.UnrealBloomPass(new T.Vector2(width, height), 0.42, 0.4, 1.15);
+    composer.addPass(bloom);
     composer.addPass(new T.OutputPass());
     composer.addPass(new T.ShaderPass(grade));
   }
@@ -540,35 +546,46 @@ function createViewGL(canvas) {
     if (high) effects(across, height);
   }
 
+  function fade(c, faint) {
+    if (faint === c.faint) return;
+    c.faint = faint;
+    for (const [m, opacity, transparent] of c.materials) {
+      m.opacity = faint ? opacity * 0.12 : opacity;
+      m.transparent = faint || transparent;
+      m.depthWrite = !faint && !transparent;
+      m.needsUpdate = true;
+    }
+  }
+  function light(column, high_, colour) {
+    const g = glows.get(column + (high_ ? "high" : "low"));
+    g.glow.visible = true;
+    g.light.color.set(colour).multiplyScalar(colour === COLOURS.white ? 1.8 : 2.6);
+    g.veil.color.set(colour);
+  }
+  // What the opening animation borrows from the game, and gives back after it.
+  function staging(on) {
+    if (intro) intro.group.visible = on;
+    columns[0].g.visible = lifts[0].visible = lifts[1].visible = returning.visible = !on;
+  }
+
   function draw({ player, pose: body, yaw, belt, ball: at, lit, outside, aimed }, width, time) {
     resize(width);
+    staging(false);
+    if (bloom) bloom.threshold = 1.15;
     const fx = Math.cos(yaw), fz = Math.sin(yaw), [px, pz] = metres(player);
     camera.position.set(px - fx * VIEW.back, VIEW.eye, pz - fz * VIEW.back);
     camera.lookAt(camera.position.x + fx, VIEW.eye, camera.position.z + fz);
     const depth = (x, z) => (x - camera.position.x) * fx + (z - camera.position.z) * fz;
 
     columns.forEach((c, i) => {
-      const faint = depth(c.x, c.z) < VIEW.back - 0.5;  // between camera and player
       aims[i].visible = i === aimed;
-      if (faint === c.faint) return;
-      c.faint = faint;
-      for (const [m, opacity, transparent] of c.materials) {
-        m.opacity = faint ? opacity * 0.12 : opacity;
-        m.transparent = faint || transparent;
-        m.depthWrite = !faint && !transparent;
-        m.needsUpdate = true;
-      }
+      fade(c, depth(c.x, c.z) < VIEW.back - 0.5);  // between camera and player
     });
     // The net, like the wall, never stands between the camera and the player.
     for (const bay of bays) bay.visible = depth(bay.position.x, bay.position.z) >= VIEW.back;
     runBelt(belt, (x, z) => depth(x, z) < VIEW.near);
     for (const g of glows.values()) g.glow.visible = false;
-    for (const { cell, colour } of lit) {
-      const g = glows.get(cell.column + (cell.high ? "high" : "low"));
-      g.glow.visible = true;
-      g.light.color.set(colour).multiplyScalar(colour === COLOURS.white ? 1.8 : 2.6);
-      g.veil.color.set(colour);
-    }
+    for (const { cell, colour } of lit) light(cell.column, cell.high, colour);
 
     pose(body);
     figure.position.set(px, 0, pz);
@@ -613,11 +630,32 @@ function createViewGL(canvas) {
   // The opening animation, at `t` seconds, built the first time it is shown.
   function drawIntro(t, width) {
     resize(width);
-    intro = intro || createIntro(T, ball.material, scene.environment);
+    if (!intro) {
+      intro = createIntro(T, ball.material, wall);
+      scene.add(intro.group);
+    }
+    staging(true);
+    if (bloom) bloom.threshold = 2.4;  // from high up, only the lights themselves glow
     intro.camera.aspect = width / VIEW.height;
     intro.camera.updateProjectionMatrix();
-    intro.update(t);
-    present(intro.scene, intro.camera);
+    const state = intro.update(t);
+    columns.forEach((c, i) => { aims[i].visible = false; fade(c, state.open && [26, 27, 1, 2].includes(i)); });
+    for (const bay of bays) bay.visible = true;
+    for (const g of glows.values()) g.glow.visible = false;
+    if (state.lit) light(state.lit.column, state.lit.high, state.lit.colour);
+    runBelt({ travelled: state.travelled, balls: [] }, () => false);
+    pose({ run: 0, stride: 0, kick: state.kick });
+    figure.position.set(0, 0, 0);
+    figure.rotation.y = -state.face;
+    figureShadow.position.set(0, figureShadow.position.y, 0);
+    offside.visible = ball.visible = ballShadow.visible = false;
+    for (const m of skins) {
+      if (m.transparent !== Boolean(m.map)) m.needsUpdate = true;
+      m.transparent = Boolean(m.map);
+      m.opacity = 1;
+    }
+    if (high && frame++ % 2 === 0) seat(t * 1000);
+    present(scene, intro.camera);
   }
 
   function dispose() {

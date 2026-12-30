@@ -1,25 +1,25 @@
-// The opening animation, about seven seconds: a cutaway of one tower. Balls drop
-// off the ground conveyor into the rings of a vertical conveyor, are tipped onto
-// the top of a spiral wire track, and the spiral feeds both shooters.
-// Seen from the side: the pitch is to the left (-x), the conveyor to the right.
-const INTRO_SECONDS = 6.9;
-const INTRO_CAPTIONS = [[0, "Balls drop from the conveyor into the rising rings"],
-                        [2.1, "The vertical conveyor tips them onto the top of the spiral"],
-                        [3.9, "One spiral holds the balls and feeds both shooters"],
-                        [5.3, "A ball drops between the wheels and is fired"]];
+// The opening animation, ten seconds, set in the real stadium: a ball is kicked
+// through a window, rolls to the channel at the outer net, rides to a tower, is
+// lifted by the rings of a vertical conveyor onto the top of a spiral wire track
+// and is fired back to the player. Tower 0 is shown cut away.
+const INTRO_SECONDS = 10;
+const INTRO_CAPTIONS = [[0, "Kick through a window and the ball lands outside the wall"],
+                        [1.9, "It rides the channel at the net round to a tower"],
+                        [3.6, "The rings of the vertical conveyor pick it up"],
+                        [5.1, "They tip it onto the top of the spiral"],
+                        [6.3, "One spiral holds the balls and feeds both shooters"],
+                        [7.5, "The shooter fires it back to you"]];
 
-function createIntro(T, ballMaterial, environment) {
-  const scene = new T.Scene();
-  scene.background = new T.Color(0x1d3050);
-  scene.environment = environment;
-  scene.environmentIntensity = 0.3;
-  const camera = new T.PerspectiveCamera(44, 1, 0.1, 60);
-  scene.add(new T.HemisphereLight(0xcfe0ff, 0x20301f, 0.95));
-  for (const [x, y, z, power, colour] of [[-2, 6, 5, 1.35, 0xfff0d8], [5, 3, 2, 0.65, 0x9fc0ff]]) {
-    const light = new T.DirectionalLight(colour, power);
-    light.position.set(x, y, z);
-    scene.add(light);
-  }
+function createIntro(T, ballMaterial, wall) {
+  // Built in the tower's own terms: x outwards from the wall, y up, z along it.
+  const scene = new T.Group();
+  scene.position.set(0, 0, -wall);
+  scene.rotation.y = Math.PI / 2;
+  const camera = new T.PerspectiveCamera(46, 1, 0.1, 90);
+  const world = (x, y, z) => [z, y, -(wall + x)];
+  const local = ([x, y, z]) => [-z - wall, y, x];
+  // A point by the angle from this tower, the distance from the centre and height.
+  const around = (angle, radius, y) => [radius * Math.sin(angle), y, -radius * Math.cos(angle)];
 
   const standard = (opts) => new T.MeshStandardMaterial(opts);
   const steel = standard({ color: 0xc3ccd3, metalness: 0.9, roughness: 0.36 });
@@ -53,17 +53,10 @@ function createIntro(T, ballMaterial, environment) {
   const mix = (a, b, t) => a + (b - a) * t;
   const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
-  // Ground: turf on the pitch side, concrete outside, a pit under the elevator.
-  box(5, 0.1, 6, standard({ color: 0x2c8038, roughness: 0.95 }), -2.5, -0.05, 0);
-  const concrete = standard({ color: 0x39434b, roughness: 0.95 });
-  box(0.85, 0.1, 6, concrete, 0.425, -0.06, 0);
-  box(2.2, 0.1, 6, concrete, 2.8, -0.06, 0);
-  box(0.85, 0.1, 3.3, concrete, 1.275, -0.06, -1.35);
-  box(0.85, 0.1, 1.95, concrete, 1.275, -0.06, 2.02);
-  box(0.85, 0.05, 0.75, dark, 1.275, -0.42, 0.68);
+  box(0.62, 0.02, 0.5, dark, 1.3, 0.02, 0.78);  // the pit under the vertical conveyor
 
   // Tower frame in square tube, open on the side we look into.
-  const [back, half, top] = [1.8, 0.92, 3.1];
+  const [back, half, top] = [1.8, 0.9, 3.1];
   for (const x of [0, back]) for (const z of [-half, half]) box(0.05, top, 0.05, steel, x, top / 2, z);
   for (const y of [1.55, 2.5, top]) {
     box(back, 0.05, 0.05, steel, back / 2, y, -half);
@@ -73,7 +66,7 @@ function createIntro(T, ballMaterial, environment) {
 
   // The front of the tower faces the pitch, with a hole for each shooter.
   const panel = standard({ color: 0xdfe4e8, roughness: 0.6, transparent: true, opacity: 0.3, depthWrite: false });
-  for (const [y0, y1] of [[0.05, 0.45], [0.85, 1.7], [2.12, top]]) box(0.03, y1 - y0, half * 2, panel, 0, (y0 + y1) / 2, 0);
+  for (const [y0, y1] of [[0.05, 0.45], [0.85, 1.7], [2.12, top]]) box(0.03, y1 - y0, 1.5, panel, 0, (y0 + y1) / 2, 0);
   for (const y of [0.65, 1.91]) mesh(new T.TorusGeometry(0.19, 0.018, 8, 36), red, 0, y, 0).rotation.y = Math.PI / 2;
 
   // Two shooters, one above the other: a pair of wide orange wheels each.
@@ -95,7 +88,7 @@ function createIntro(T, ballMaterial, environment) {
   }
 
   // The spiral: two rails the balls sit on, a guard rail and upright wires.
-  const spiral = { x: 0.86, r: 0.39, top: 2.95, pitch: 0.34, a0: 1.0 };
+  const spiral = { x: 1.08, r: 0.48, top: 2.95, pitch: 0.34, a0: 0.9 };
   const ds = 0.228 / (2 * Math.PI * spiral.r);  // one ball along it, in turns
   const [UPPER, LOWER] = [2.341, 5.341];        // turns down to each outlet
   const helix = (s, r = spiral.r, lift = 0) => {
@@ -133,7 +126,7 @@ function createIntro(T, ballMaterial, environment) {
   });
 
   // Vertical conveyor: two chains carrying rings up beside the spiral.
-  const lift = { up: 1.3, down: 0.98, z: 0.68, bottom: -0.22, top: 3.3, gap: 0.6, speed: 1.9 };
+  const lift = { up: 1.3, down: 0.98, z: 0.78, bottom: -0.22, top: 3.3, gap: 0.6, speed: 1.9 };
   const radius = (lift.up - lift.down) / 2, middle = (lift.up + lift.down) / 2;
   const straight = lift.top - lift.bottom, bend = Math.PI * radius;
   const loop = 2 * straight + 2 * bend;
@@ -145,20 +138,20 @@ function createIntro(T, ballMaterial, environment) {
     const a = Math.PI + (d - straight) / radius;
     return [middle + radius * Math.cos(a), lift.bottom + radius * Math.sin(a)];
   };
-  for (const z of [lift.z - 0.2, lift.z + 0.2]) {
+  for (const z of [lift.z - 0.14, lift.z + 0.14]) {
     box(0.06, 3.35, 0.045, frame, middle, 1.45, z);
     for (const x of [lift.up, lift.down]) rod([x, lift.bottom, z * 0.985 + lift.z * 0.015], [x, lift.top, z * 0.985 + lift.z * 0.015], 0.011, dark);
     for (const y of [lift.bottom, lift.top]) {
       mesh(new T.CylinderGeometry(radius * 0.8, radius * 0.8, 0.035, 28), steel, middle, y, z).rotation.x = Math.PI / 2;
     }
   }
-  for (const y of [lift.bottom, lift.top]) rod([middle, y, lift.z - 0.26], [middle, y, lift.z + 0.26], 0.028, steel);
+  for (const y of [lift.bottom, lift.top]) rod([middle, y, lift.z - 0.19], [middle, y, lift.z + 0.19], 0.028, steel);
   const count = Math.round(loop / lift.gap);
   const gap = loop / count;
   const rings = Array.from({ length: count }, () => {
     const ring = new T.Group();
     mesh(new T.TorusGeometry(0.105, 0.012, 8, 32), orange, 0, 0, 0, ring).rotation.x = Math.PI / 2;
-    for (const side of [-1, 1]) box(0.022, 0.022, 0.1, orange, 0, 0, side * 0.15, ring);
+    for (const side of [-1, 1]) box(0.022, 0.022, 0.05, orange, 0, 0, side * 0.12, ring);
     scene.add(ring);
     return ring;
   });
@@ -169,14 +162,7 @@ function createIntro(T, ballMaterial, environment) {
     path([[tip[0] + 0.05, tip[1] - 0.1, tip[2] + dz], [mouth[0], mouth[1] - 0.09, mouth[2] + dz]], 0.01, wire);
   }
 
-  // The conveyor on the ground, running past the foot of the elevator.
-  const belt = { x: 1.62, y: 0.2, speed: 1.1 };
-  box(0.3, 0.03, 6, dark, belt.x, belt.y - 0.03, 0);
-  for (const x of [-0.16, 0.16]) rod([belt.x + x, belt.y, -3], [belt.x + x, belt.y, 3], 0.018, steel);
-  for (let z = -2.8; z <= 2.8; z += 0.7) box(0.05, belt.y - 0.05, 0.05, frame, belt.x, (belt.y - 0.05) / 2, z);
-  const slats = Array.from({ length: 30 }, () => box(0.28, 0.012, 0.045, steel, belt.x, belt.y - 0.008, 0));
-
-  const R = 0.11;
+  const R = 0.12;
   const shape = new T.SphereGeometry(R, 24, 16);
   const ball = () => mesh(shape, ballMaterial);
   const place = (m, p, roll) => {
@@ -185,42 +171,81 @@ function createIntro(T, ballMaterial, environment) {
     m.visible = true;
   };
 
-  // Every ring catches one ball, `period` seconds after the ring before it.
-  const catchAt = 0.14, caught = catchAt - lift.bottom;
+  // A glowing ring marks the ball the story follows.
+  const marker = mesh(new T.TorusGeometry(0.2, 0.014, 8, 40),
+                      new T.MeshBasicMaterial({ color: new T.Color(0xff9f1a).multiplyScalar(2.2) }));
+  const hero = () => arriving.find((a) => a.hero).mesh;
+
+  // The ring conveyor round the machine brings a ball to each rising ring.
+  const speed = 2.4;                         // metres a second
+  const reach = Math.asin(lift.z / BELT.radius);  // the angle of the elevator
+  const onBeltAt = (seconds) => local(around(reach - (seconds * speed) / BELT.radius, BELT.radius, 0.13));
+  const catchAt = 0.06, caught = catchAt - lift.bottom;
   const period = gap / lift.speed;
-  const firstCatch = 0.2;
-  const release = straight + bend * 0.62;       // where the ball leaves its ring
-  const ride = (release - caught) / lift.speed; // seconds from catch to release
-  const slide = 0.3, fall = 0.28;
-  const feeds = [];
-  for (let k = Math.floor(-(firstCatch + ride) / period) - 1; k < (INTRO_SECONDS - firstCatch) / period + 8; k++) {
-    feeds.push({ k, at: firstCatch + k * period });
+  const heroCatch = 3.7;                     // when the kicked ball reaches the elevator
+  const release = straight + bend * 0.62;    // where a ball leaves its ring
+  const ride = (release - caught) / lift.speed;
+  const slide = 0.3, fall = 0.25;
+  const arriving = [];
+  for (let k = Math.ceil((-ride - heroCatch) / period); heroCatch + k * period < INTRO_SECONDS + 4; k++) {
+    arriving.push({ at: heroCatch + k * period, hero: k === 0, order: arriving.length, mesh: ball() });
   }
-  const arriving = feeds.filter((f) => f.at + ride >= 0).map((f, order) => ({ ...f, order, mesh: ball() }));
+  // A few more on the far side, on their way to the other towers.
+  const passing = Array.from({ length: 14 }, (_, i) => ({ angle: 0.5 + i * 0.37, mesh: ball() }));
+
+  // The kicked ball: from the player's foot, through a window, to the channel.
+  const target = -2 * COLUMN;                // two windows along from the tower
+  const [kickAt, throughAt, landAt] = [0.7, 1.4, 1.85];
+  const foot = around(target, 0.45, 0.13), through = around(target, wall, 0.86);
+  function kicked(m, t, landing) {
+    if (t < kickAt) return place(m, local(foot), 0);
+    if (t < throughAt) {
+      const f = (t - kickAt) / (throughAt - kickAt);
+      const p = mix3(foot, through, f);
+      p[1] += Math.sin(Math.PI * f) * 0.35;
+      return place(m, local(p), t * 16);
+    }
+    const f = (t - throughAt) / (landAt - throughAt);
+    const p = mix3(local(through), landing, f);
+    p[1] = mix(through[1], landing[1], f * f);
+    place(m, p, t * 12);
+  }
 
   // Balls already on the spiral: from the bottom outlet up to the upper one.
   const stored = [];
   for (let s = LOWER; s > UPPER - ds / 2; s -= ds) stored.push({ s, mesh: ball() });
-  const shots = [{ at: 5.55, chute: chutes[0], y: 1.91, mesh: ball() },
-                 { at: 6.15, chute: chutes[1], y: 0.65, mesh: ball() }];
-
-  function fired(shot, t) {
-    const since = t - shot.at, m = shot.mesh;
-    if (since < -0.55) return void (m.visible = false);
+  const shot = { at: 7.75, flight: 1.25, mesh: ball() };
+  const muzzle = world(0.32, 1.91, 0), trap = around(0, 0.45, 0.13);
+  function fired(t) {
+    const since = t - shot.at, m = shot.mesh, way = chutes[0];
+    if (since < -0.55) return place(m, helix(UPPER), 0);
     if (since < 0) {  // down the chute and in between the wheels
       const f = smooth(clamp((since + 0.55) / 0.45));
-      const p = f < 0.6 ? mix3(shot.chute[0], shot.chute[1], f / 0.6) : mix3(shot.chute[1], shot.chute[2], (f - 0.6) / 0.4);
+      const p = f < 0.6 ? mix3(way[0], way[1], f / 0.6) : mix3(way[1], way[2], (f - 0.6) / 0.4);
       return place(m, p, f * 8);
     }
-    place(m, [0.32 - since * 5.5, shot.y + since * 0.5 - since * since * 2, 0], since * 20);
-    m.visible = m.position.x > -3.5;
+    const f = clamp(since / shot.flight);
+    const p = mix3(muzzle, trap, f);
+    p[1] += Math.sin(Math.PI * f) * 0.55;
+    place(m, local(p), Math.min(since, shot.flight) * 14);
   }
 
-  // Camera: time, where it is, what it looks at.
-  const views = [[0, [3.5, 1.9, 2.5], [1.3, 0.45, 0.5]], [1.3, [3.4, 2.1, 2.6], [1.25, 0.75, 0.5]],
-                 [2.4, [2.7, 4.3, 2.8], [1.05, 2.95, 0.3]], [3.6, [2.3, 4.0, 3.1], [0.95, 2.75, 0.2]],
-                 [4.5, [-0.3, 2.6, 4.6], [0.75, 1.75, 0]], [5.2, [0.04, 2.92, 0.82], [0.38, 1.9, 0]],
-                 [5.9, [0.03, 3.0, 0.92], [0.24, 1.82, 0]], [INTRO_SECONDS, [-0.4, 1.9, 4.6], [0.25, 1.35, 0]]];
+  // Camera: time, where it is, what it looks at (in the stadium's terms).
+  const views = [
+    [0, [1.5, 13.5, 9], [-0.6, 0, -2.5]],
+    [1.2, [0.6, 8.6, 1.6], [-2.2, 0.3, -5.8]],
+    [2.2, around(-0.56, 10.1, 2.5), around(-0.32, 8.3, 0.15)],
+    [3.3, around(-0.26, 10.6, 2.3), around(0.0, 8.35, 0.25)],
+    [3.95, world(3.5, 1.7, 2.9), world(1.3, 0.5, 0.55)],
+    [4.5, world(3.5, 2.0, 3.0), world(1.25, 0.9, 0.55)],
+    [5.4, world(2.9, 4.3, 2.9), world(1.05, 2.95, 0.3)],
+    [6.1, world(2.7, 4.0, 3.1), world(1.0, 2.75, 0.2)],
+    [6.75, world(3.4, 2.7, 4.2), world(0.9, 1.8, 0)],
+    [7.35, world(0.04, 2.92, 0.82), world(0.38, 1.9, 0)],
+    [8.0, world(0.03, 3.0, 0.92), world(0.24, 1.82, 0)],
+    [8.85, [3.4, 4.0, -1.2], [-0.2, 0.6, -2.4]],
+    [INTRO_SECONDS, [1.2, 6.0, 7.2], [0, 0.8, -3]],
+  ];
   function film(t) {
     let i = 0;
     while (i < views.length - 2 && views[i + 1][0] <= t) i++;
@@ -230,25 +255,23 @@ function createIntro(T, ballMaterial, environment) {
     camera.lookAt(...mix3(a[2], b[2], f));
   }
 
+  // Moves everything on to `t` and says what the stadium should be doing.
   function update(t) {
     film(t);
-    slats.forEach((s, i) => { s.position.z = ((i * 0.2 + t * belt.speed) % 6) - 3; });
     rings.forEach((ring, i) => {
-      const [x, y] = onLoop(caught + (t - firstCatch) * lift.speed + i * gap);
+      const [x, y] = onLoop(caught + (t - heroCatch) * lift.speed + i * gap);
       ring.position.set(x, y, lift.z);
     });
 
     for (const a of arriving) {
       const since = t - a.at, m = a.mesh;
-      const onBelt = [belt.x, belt.y + R, lift.z];
-      if (since < -fall) {  // coming along the conveyor
-        place(m, [belt.x, belt.y + R, lift.z + (since + fall) * belt.speed], t * 10);
-        m.visible = m.position.z > -2.9;
-      } else if (since < 0) {  // dropping off it into the ring rising below
+      if (a.hero && t < landAt) kicked(m, t, onBeltAt(a.at - landAt));
+      else if (since < -fall) {  // coming round on the conveyor
+        place(m, onBeltAt(-since), t * 10);
+        m.visible = -since * speed < 12;
+      } else if (since < 0) {  // off it and into the ring rising below
         const f = 1 + since / fall;
-        const p = mix3(onBelt, [lift.up, catchAt + 0.07, lift.z], f);
-        p[1] = mix(onBelt[1], catchAt + 0.07, f * f);
-        place(m, p, t * 10);
+        place(m, mix3(onBeltAt(fall), [lift.up, catchAt + 0.07, lift.z], f), t * 10);
       } else if (since < ride) {  // carried up in its ring
         const [x, y] = onLoop(caught + since * lift.speed);
         place(m, [x, y + 0.07, lift.z], 0);
@@ -262,23 +285,35 @@ function createIntro(T, ballMaterial, environment) {
           place(m, p, gone * 14);
         } else {
           const s = Math.min(rest, (gone - slide) * 2.4);
-          const shift = s === rest ? ds * smooth(clamp((t - shots[0].at) / 0.3)) : 0;
+          const shift = s === rest ? ds * smooth(clamp((t - shot.at) / 0.3)) : 0;
           place(m, helix(s + shift), s * 26);
         }
       }
     }
-    // The stored balls move along as the ones below them are fired.
+    for (const p of passing) place(p.mesh, local(around(p.angle + (t * speed) / BELT.radius, BELT.radius, 0.13)), t * 10);
+    // The stored balls move along once the lowest of them leaves for the chute.
     for (const b of stored) {
-      const gate = b.s > UPPER + ds / 2 ? shots[1] : shots[0];
-      const moved = ds * smooth(clamp((t - gate.at + 0.4) / 0.35));
-      const s = b.s + moved;
-      place(b.mesh, helix(Math.min(s, gate === shots[0] ? UPPER : LOWER)), s * 26);
-      b.mesh.visible = s <= (gate === shots[0] ? UPPER : LOWER) + 1e-6;  // the one that left is the shot
+      const s = b.s + ds * smooth(clamp((t - shot.at + 0.4) / 0.35));
+      place(b.mesh, helix(Math.min(s, UPPER)), s * 26);
+      b.mesh.visible = s <= UPPER + 1e-6 || b.s > UPPER + ds / 2;
+      if (b.s > UPPER + ds / 2) place(b.mesh, helix(b.s), b.s * 26);
     }
-    for (const shot of shots) fired(shot, t);
-    const spin = Math.max(0, t - 4.0) * clamp(t - 4.0) * 22;
+    fired(t);
+    marker.visible = t < heroCatch + ride + 0.8;
+    marker.position.copy(hero().position);
+    marker.lookAt(camera.position);
+    const spin = Math.max(0, t - 6.2) * clamp(t - 6.2) * 22;
     for (const w of wheels) w.wheel.rotation.y = w.side * spin;
+
+    const receiving = t > 3;  // the player turns to the tower for the pass
+    return {
+      face: receiving ? -Math.PI / 2 : -Math.PI / 2 + target,
+      kick: receiving ? 1 : clamp((t - kickAt + 0.27) / SWING_SECONDS),
+      lit: t < landAt ? { column: -target / COLUMN, high: false, colour: COLOURS.green } : null,
+      travelled: (t * speed) / BELT.radius,
+      open: t > 3.4 && t < 8.6,  // see through the walls beside the tower
+    };
   }
 
-  return { scene, camera, update };
+  return { group: scene, camera, update };
 }

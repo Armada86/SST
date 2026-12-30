@@ -467,11 +467,12 @@ function createGame(root, data, send) {
 
   function loop(now) {
     if (last !== null) watchSpeed(Math.min(1, (now - last) / 1000));
-    const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
+    const elapsed = last === null ? 0 : (now - last) / 1000, dt = Math.min(0.1, elapsed);
     last = now;
     if (!engine.paused) {
       clock += dt;
-      if (intro !== null && (intro += dt) >= INTRO_SECONDS) endIntro();
+      // The intro keeps to real time, even on a device that draws it slowly.
+      if (intro !== null && last !== null && (intro += Math.min(0.25, elapsed)) >= INTRO_SECONDS) endIntro();
       noteFor -= dt;
       flash = Math.max(0, flash - dt);
       turn(dt);
