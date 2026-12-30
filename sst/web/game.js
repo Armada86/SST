@@ -271,8 +271,7 @@ function createGame(root, data, send) {
       const t = ball.kick ? ball.kick.t : ball.held ? 1 : ball.t;
       const high = ball.kick ? windowCell(ball.kick.window).high : ball.high;
       const r = (9 + (high ? 6 : 1) * Math.sin(Math.PI * t)) * size;
-      circle(ball.x, ball.y, r, "#d8f23a", "#14212b", 2);
-      circle(ball.x, ball.y, r * 0.4, "#14212b");
+      drawSoccerBall(ctx, ball.x, ball.y, r * 1.15, (ball.x + ball.y) / 25);
     }
   }
 

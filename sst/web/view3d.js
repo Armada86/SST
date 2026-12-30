@@ -7,6 +7,52 @@ const LEVELS = { low: [0.17, 1.55], high: [1.62, 3.03] };
 const SHOOTER_HEIGHT = { low: 0.65, high: 1.91 };
 const WALL_TOP = 3.6;
 
+// A classic ball: white, with a black patch in the middle, five more round the
+// edge and the seams between them. It turns as it moves.
+function drawSoccerBall(ctx, x, y, r, spin) {
+  const corner = (cx, cy, radius, turn, i) => {
+    const a = turn + (i * Math.PI * 2) / 5;
+    return [cx + radius * Math.cos(a), cy + radius * Math.sin(a)];
+  };
+  const patch = (cx, cy, radius, turn) => {
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) ctx.lineTo(...corner(cx, cy, radius, turn, i));
+    ctx.fill();
+  };
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  const shade = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+  shade.addColorStop(0, "#ffffff");
+  shade.addColorStop(1, "#c9ced3");
+  ctx.fillStyle = shade;
+  ctx.fill();
+  ctx.clip();  // the outer patches are cut off by the edge of the ball
+  ctx.fillStyle = "#15171a";
+  ctx.strokeStyle = "#868d94";
+  ctx.lineWidth = Math.max(0.6, r * 0.05);
+  patch(x, y, r * 0.4, spin);
+  for (let i = 0; i < 5; i++) {
+    const near = corner(x, y, r * 0.4, spin, i), far = corner(x, y, r * 1.02, spin, i);
+    ctx.beginPath();
+    ctx.moveTo(...near);
+    ctx.lineTo(...corner(x, y, r * 0.7, spin, i));
+    ctx.stroke();
+    patch(...far, r * 0.36, spin + (i * Math.PI * 2) / 5 + Math.PI);
+    ctx.beginPath();  // seam across to the next outer patch
+    ctx.moveTo(...corner(x, y, r * 0.7, spin, i));
+    ctx.quadraticCurveTo(...corner(x, y, r * 0.9, spin + Math.PI / 5, i),
+                         ...corner(x, y, r * 0.7, spin, i + 1));
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.strokeStyle = "#2b3238";
+  ctx.lineWidth = Math.max(1, r * 0.06);
+  ctx.stroke();
+}
+
 function createView3D(ctx) {
   let cam = null, panels = [];
   const logo = new Image();
@@ -250,17 +296,7 @@ function createView3D(ctx) {
     ctx.ellipse(floor[0], floor[1], r, r * 0.35, 0, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(0,0,0,.3)";
     ctx.fill();
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fillStyle = "#d8f23a";
-    ctx.fill();
-    ctx.strokeStyle = "#14212b";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.4, 0, Math.PI * 2);
-    ctx.fillStyle = "#14212b";
-    ctx.fill();
+    drawSoccerBall(ctx, x, y, r, (ball.x + ball.y) / 25);
   }
 
   function draw({ player, yaw, ball, lit, outside, aimed }) {
@@ -281,7 +317,12 @@ function createView3D(ctx) {
     // Far things first. A held ball is always shown, even behind the player.
     const behind = ball && !ball.held && toCamera(ball.x, ball.y, 0)[2] > VIEW.back;
     if (ball && behind) drawBall(ball);
+    if (behind) {  // see through the player when they would hide the ball
+      const [bx] = project(toCamera(ball.x, ball.y, ball.h)), [px] = project(toCamera(player.x, player.y, 0));
+      if (Math.abs(bx - px) < 0.45 * VIEW.focal / VIEW.back) ctx.globalAlpha = 0.4;
+    }
     drawPlayer(player, outside, away);
+    ctx.globalAlpha = 1;
     if (ball && !behind) drawBall(ball);
   }
 

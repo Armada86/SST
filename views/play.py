@@ -12,8 +12,8 @@ from sst.report import score_sheet
 WEB = Path(__file__).resolve().parent.parent / "sst" / "web"
 
 
-@st.cache_resource
 def game_component():
+    # Not cached: a cached copy would keep serving old game files after an update.
     read = lambda name: (WEB / name).read_text(encoding="utf-8")
     badge = base64.b64encode((WEB / "badge.png").read_bytes()).decode()
     return st.components.v2.component(
