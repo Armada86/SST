@@ -57,7 +57,7 @@ function createGame(root, data, send) {
   const keys = new Set();
   const player = { x: MID, y: MID, goal: null, face: -Math.PI / 2 };
   let ball = null, seen = 0, frame = 0, last = null, sent = false, muted = false;
-  let note = "Press Start", noteFor = Infinity, flash = 0, clock = 0, audio = null;
+  let note = "", noteFor = 0, flash = 0, clock = 0, audio = null;
 
   const say = (text, seconds = 1.5) => { note = text; noteFor = seconds; };
 
@@ -110,6 +110,7 @@ function createGame(root, data, send) {
     say(`Round over: ${engine.score()} points`, Infinity);
     if (!sent && engine.outcomes.length) {
       sent = true;
+      reported.add(data.roundId);
       send({ roundId: data.roundId, outcomes: engine.outcomes,
              offsides: engine.offsides, duration: engine.elapsed });
     }
@@ -372,7 +373,9 @@ function createGame(root, data, send) {
     for (const f of ["greens", "purples", "reds", "offsides"]) $(f).textContent = engine[f];
     $("score").textContent = engine.score();
     const running = engine.phase !== "ready" && engine.phase !== "finished";
-    $("start").disabled = engine.phase !== "ready";
+    const canStart = engine.phase === "ready" && !reported.has(data.roundId);
+    $("start").disabled = !canStart;
+    $("go").hidden = !canStart;
     $("pause").disabled = !running;
     $("stop").disabled = !running;
     $("pause").textContent = engine.paused ? "Resume" : "Pause";
@@ -412,6 +415,14 @@ function createGame(root, data, send) {
     });
   }
 
+  // Only works shortly after a tap; if refused, the game still fills the page.
+  async function askForFullscreen() {
+    try {
+      await document.documentElement.requestFullscreen();
+      await screen.orientation.lock("landscape");
+    } catch { /* not supported here: fit() already shows it sideways */ }
+  }
+
   async function setFull(on) {
     if (on === full) return;
     full = on;
@@ -420,10 +431,7 @@ function createGame(root, data, send) {
       root.setAttribute("popover", "manual");
       root.showPopover?.();
       fit();
-      try {
-        await document.documentElement.requestFullscreen();
-        await screen.orientation.lock("landscape");
-      } catch { /* not supported here: fit() already shows it sideways */ }
+      await askForFullscreen();
     } else {
       root.hidePopover?.();
       root.removeAttribute("popover");
@@ -437,14 +445,19 @@ function createGame(root, data, send) {
 
   const togglePause = () => { engine.paused = !engine.paused; };
   const refocus = () => canvas.focus({ preventScroll: true });
-  $("start").onclick = () => {
+  const start = () => {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    if (touch) setFull(true);
+    if (touch) {
+      if (full && !document.fullscreenElement) askForFullscreen();
+      else setFull(true);
+    }
     engine.start();
     if (engine.phase === "flashing") say("Get ready", cfg.seconds.flashing);
     handleEvents();
     refocus();
   };
+  $("start").onclick = start;
+  $("go").onclick = start;
   $("pause").onclick = () => { togglePause(); refocus(); };
   $("stop").onclick = () => { engine.stop(); handleEvents(); };
   $("sound").onclick = () => { muted = !muted; $("sound").textContent = muted ? "Sound off" : "Sound on"; };
@@ -581,6 +594,11 @@ function createGame(root, data, send) {
   canvas.onblur = () => keys.clear();
 
   frame = requestAnimationFrame(loop);
+  if (reported.has(data.roundId)) say("Round saved: load a new one", Infinity);
+  // A newly loaded round goes straight to full screen on a phone. Coming back
+  // to the page later does not.
+  if (touch && !opened.has(data.roundId)) setFull(true);
+  opened.add(data.roundId);
   const destroy = () => {
     cancelAnimationFrame(frame);
     window.removeEventListener("resize", fit);
@@ -591,6 +609,8 @@ function createGame(root, data, send) {
 }
 
 const games = new WeakMap();
+const opened = new Set();  // rounds that have already been shown
+const reported = new Set();  // rounds already saved: they can't be played again
 
 export default function ({ data, parentElement, setTriggerValue }) {
   const root = parentElement.querySelector(".sst");

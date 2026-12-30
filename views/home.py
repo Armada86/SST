@@ -4,7 +4,7 @@ from pathlib import Path
 
 import streamlit as st
 
-st.image(str(Path(__file__).resolve().parent.parent / "assets" / "logo.png"),
+st.image(str(Path(__file__).resolve().parent.parent / "assets" / "logo_hd.png"),
          width="stretch")
 with st.container(key="home"):
     st.page_link("views/play.py", label="Play", icon="⚽", width="stretch")

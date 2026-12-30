@@ -90,7 +90,7 @@ header[data-testid="stHeader"] { background: rgba(6,24,14,.72); backdrop-filter:
   box-shadow: 0 10px 24px rgba(0,0,0,.35); }
 .stMain:has(.st-key-home) [data-testid="stImage"],
 .stMain:has(.st-key-home) [data-testid="stImage"] * { max-width: 100% !important; margin: 0 auto; }
-.stMain:has(.st-key-home) [data-testid="stImage"] img { max-height: 24vh; object-fit: contain; }
+.stMain:has(.st-key-home) [data-testid="stImage"] img { max-height: 30vh; object-fit: contain; }
 
 /* ---- Side menu ---- */
 [data-testid="stSidebar"] {
