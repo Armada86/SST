@@ -14,7 +14,8 @@ from enum import Enum
 from .models import MOVE_INTERVALS, Level, Player, Rotation, RoundResult, Shot
 
 GREEN_POINTS = 10
-BLUE_POINTS = 5
+PURPLE_POINTS = 5
+OFFSIDE_PENALTY = 5  # the brochure's offside rule; at most one per ball
 
 # Durations in seconds, taken from the old program.
 FLASH_SECONDS = 3.0  # 3 colours x 48 windows x 21 ms
@@ -35,24 +36,29 @@ class Phase(str, Enum):
     RELOADING = "reloading"
     ADDRESSING = "addressing"
     GREEN = "green"
-    BLUE = "blue"
+    PURPLE = "purple"
     GOAL = "goal"
     MISS = "miss"
     FINISHED = "finished"
 
 
-LAMPS = {Phase.FIRING: "red", Phase.GREEN: "green", Phase.BLUE: "blue",
+LAMPS = {Phase.FIRING: "red", Phase.GREEN: "green", Phase.PURPLE: "purple",
          Phase.GOAL: "white", Phase.MISS: "red"}
 
 _SETUP = (Phase.READY, Phase.FLASHING, Phase.ADJUSTING)
-_OPEN = (Phase.GREEN, Phase.BLUE)
+_OPEN = (Phase.GREEN, Phase.PURPLE)
+
+
+def points(greens: int, purples: int, offsides: int = 0) -> int:
+    total = greens * GREEN_POINTS + purples * PURPLE_POINTS
+    return max(0, total - offsides * OFFSIDE_PENALTY)
 
 
 @dataclass(frozen=True)
 class Event:
     """Something that happened, for a screen or animation to show."""
 
-    kind: str  # "phase", "move" or "score"
+    kind: str  # "phase", "move", "score" or "offside"
     phase: Phase
     ball: int
     shooter: int | None
@@ -78,8 +84,9 @@ class RoundEngine:
     paused: bool = field(default=False, init=False)
     window: int | None = field(default=None, init=False)
     greens: int = field(default=0, init=False)
-    blues: int = field(default=0, init=False)
+    purples: int = field(default=0, init=False)
     reds: int = field(default=0, init=False)
+    offsides: int = field(default=0, init=False)
     balls_played: int = field(default=0, init=False)
     elapsed: float = field(default=0.0, init=False)
     events: list[Event] = field(default_factory=list, init=False)
@@ -90,6 +97,7 @@ class RoundEngine:
         self._left = 0.0
         self._open_for = 0.0
         self._next_move = 0.0
+        self._offside_ball = 0
 
     # -- what a screen reads -------------------------------------------------
 
@@ -99,11 +107,11 @@ class RoundEngine:
 
     @property
     def score(self) -> int:
-        return self.greens * GREEN_POINTS + self.blues * BLUE_POINTS
+        return points(self.greens, self.purples, self.offsides)
 
     @property
     def goals(self) -> int:
-        return self.greens + self.blues
+        return self.greens + self.purples
 
     @property
     def lamp(self) -> str:
@@ -141,9 +149,19 @@ class RoundEngine:
         if self.phase is Phase.GREEN:
             self.greens += 1
         else:
-            self.blues += 1
+            self.purples += 1
         self._enter(Phase.GOAL, GOAL_SECONDS)
         self._emit("score")
+        return True
+
+    def register_offside(self) -> bool:
+        """The player left the circle. Counts once per ball."""
+        if (self.paused or self.phase in _SETUP or self.finished
+                or self._offside_ball == self.balls_played):
+            return False
+        self._offside_ball = self.balls_played
+        self.offsides += 1
+        self._emit("offside")
         return True
 
     def tick(self, seconds: float) -> None:
@@ -178,8 +196,9 @@ class RoundEngine:
             level_name=self.level.name,
             balls=self.balls_played,
             greens=self.greens,
-            blues=self.blues,
+            purples=self.purples,
             reds=self.reds,
+            offsides=self.offsides,
             score=self.score,
             duration_seconds=round(self.elapsed, 2),
             played_at=played_at or datetime.now(timezone.utc),
@@ -236,8 +255,8 @@ class RoundEngine:
         elif self.phase is Phase.ADDRESSING:
             self._open_window()
         elif self.phase is Phase.GREEN:
-            self._enter(Phase.BLUE, self.level.blue_seconds)
-        elif self.phase is Phase.BLUE:
+            self._enter(Phase.PURPLE, self.level.purple_seconds)
+        elif self.phase is Phase.PURPLE:
             self._miss()
         else:  # GOAL or MISS
             self._next_ball()

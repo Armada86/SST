@@ -20,8 +20,9 @@ CREATE TABLE IF NOT EXISTS results (
     level_name       text NOT NULL,
     balls            integer NOT NULL,
     greens           integer NOT NULL,
-    blues            integer NOT NULL,
+    purples          integer NOT NULL,
     reds             integer NOT NULL,
+    offsides         integer NOT NULL,
     score            integer NOT NULL,
     duration_seconds double precision NOT NULL,
     played_at        timestamptz NOT NULL

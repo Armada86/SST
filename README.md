@@ -1,44 +1,60 @@
 # SST - Super Soccer Tech
 
-A Python rewrite of the soccer training machine's software. A simulated machine
-replaces the Raspberry Pi hardware, so a Streamlit dashboard can show it.
+The soccer training machine as a Streamlit app: a top-view game replaces the
+real machine. It is a Python rewrite of the original Java software.
 
 ## The game
 
-48 lit windows form a ring (24 positions, low and high) and 8 shooters feed
-balls (odd = low, even = high). For each ball the shooter fires, then a window
-lights green (10 points) and then blue (5 points). A ball that misses both is a
-red. Levels can move the lit window round the ring.
+48 lit windows form a ring (24 positions, low and high) and 8 shooters in 4
+towers pass balls (odd = low, even = high). For each ball the shooter's tower
+lights red and passes, then a window lights green and then purple.
+
+- Move to the ball: tap the pitch, or use the arrow keys or WASD.
+- Kick: tap a window. Space pauses.
+- Green goal 10 points, purple goal 5, each offside -5 (leaving the circle,
+  once per ball). The score never goes below zero.
+
+## Run
+
+```bash
+pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
+
+Without a database the app runs, but forgets everything when it restarts.
+
+## Neon database
+
+Copy the connection string from the Neon dashboard into
+`.streamlit/secrets.toml` (see `.streamlit/secrets.toml.example`), or into the
+Secrets box on Streamlit Community Cloud. The tables are created on first run.
+Never commit the string.
+
+The app has no sign-in: anyone who can open it can see, change and delete
+players and levels.
 
 ## Layout
 
 | File | Contents |
 | --- | --- |
-| `sst/models.py` | Players, levels, shots, results |
+| `streamlit_app.py`, `views/`, `ui.py` | Dashboard pages |
+| `sst/web/` | The game drawn in the browser |
+| `sst/engine.py` | Round rules: timing, lamps, scoring, offside, moving windows |
 | `sst/planner.py` | Picks the shooter and window for each ball |
-| `sst/engine.py` | Runs a round: timing, lamps, scoring, pause/stop, moving windows |
+| `sst/game.py` | Sends a round to the browser and scores what comes back |
 | `sst/storage.py`, `sst/schema.sql` | PostgreSQL (Neon) storage |
-| `sst/report.py` | Score sheet |
 | `docs/machine.md` | How the original machine was wired and behaved |
 
-## Run
+`sst/web/engine.js` is a copy of the rules in `sst/engine.py`, needed for smooth
+animation. A test compares the two, so change them together.
+
+## Test
 
 ```bash
 pip install -r requirements-dev.txt
+python -m pytest   # needs Node.js for the engine comparison
 python -m sst      # a simulated round in the terminal
-python -m pytest   # storage tests need TEST_DATABASE_URL (a throwaway database)
 ```
 
-For Neon, put the connection string in `DATABASE_URL` (never in the code), then:
-
-```python
-from sst.storage import Store
-Store().create_tables()
-```
-
-The storage tests drop and recreate the tables, so never point
-`TEST_DATABASE_URL` at your real database.
-
-## Not built yet
-
-The Streamlit dashboard and the animated game.
+Database tests run only if `TEST_DATABASE_URL` is set. They drop the tables, so
+never point it at your real database.

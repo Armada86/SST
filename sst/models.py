@@ -31,7 +31,7 @@ class Level:
     name: str
     balls: int = 10
     green_seconds: int = 3
-    blue_seconds: int = 3
+    purple_seconds: int = 3
     seconds_between_balls: int = 0  # saved by the old program but never used
     shooter_selector: Selector = Selector.MIX
     window_selector: Selector = Selector.MIX
@@ -49,8 +49,8 @@ class Level:
             raise ValueError("A level needs a name.")
         if self.balls < 1:
             raise ValueError("A level needs at least one ball.")
-        if self.green_seconds < 0 or self.blue_seconds < 0:
-            raise ValueError("Green and blue times cannot be negative.")
+        if self.green_seconds < 0 or self.purple_seconds < 0:
+            raise ValueError("Green and purple times cannot be negative.")
         if not all(0 <= a <= 7 for a in (self.high_angle, self.low_angle)):
             raise ValueError("Angles must be from 0 to 7.")
         if not all(1 <= s <= 4 for s in (self.high_speed, self.low_speed)):
@@ -92,8 +92,9 @@ class RoundResult:
     level_name: str
     balls: int
     greens: int
-    blues: int
+    purples: int
     reds: int
+    offsides: int
     score: int
     duration_seconds: float
     played_at: datetime
@@ -101,4 +102,4 @@ class RoundResult:
 
     @property
     def goals(self) -> int:
-        return self.greens + self.blues
+        return self.greens + self.purples

@@ -9,7 +9,7 @@ from sst.report import score_sheet
 
 
 def engine(shots=None, **settings):
-    level = Level("t", **{"balls": 3, "green_seconds": 2, "blue_seconds": 2, **settings})
+    level = Level("t", **{"balls": 3, "green_seconds": 2, "purple_seconds": 2, **settings})
     e = RoundEngine(Player(1, "P"), level, shots or plan_round(level, random.Random(1)))
     e.start()
     return e
@@ -49,16 +49,16 @@ def test_empty_specific_selection_is_refused():
         Level("t", window_selector=Selector.SPECIFIC)
 
 
-def test_green_blue_and_miss_scoring():
+def test_green_purple_and_miss_scoring():
     e = engine()
     run_until(e, Phase.GREEN)
     assert e.register_goal()
     assert not e.register_goal()  # one ball scores once
-    run_until(e, Phase.BLUE)
+    run_until(e, Phase.PURPLE)
     assert e.register_goal()
     run_until(e, Phase.FINISHED)
     r = e.result()
-    assert (r.balls, r.greens, r.blues, r.reds, r.score) == (3, 1, 1, 1, 15)
+    assert (r.balls, r.greens, r.purples, r.reds, r.score) == (3, 1, 1, 1, 15)
     assert "Score          15" in score_sheet(r)
 
 
@@ -109,3 +109,12 @@ def test_test_level_visits_every_window():
     e = engine(shots=all_windows())
     e.tick(10_000)
     assert e.balls_played == 48
+
+
+def test_offside_costs_points_once_per_ball():
+    e = engine()
+    run_until(e, Phase.GREEN)
+    assert e.register_offside() and not e.register_offside()
+    assert e.score == 0  # never below zero
+    e.register_goal()
+    assert (e.offsides, e.score) == (1, 5)

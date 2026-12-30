@@ -14,8 +14,9 @@ def score_sheet(r: RoundResult) -> str:
         ("Balls played", r.balls),
         ("Goals", r.goals),
         ("Greens", r.greens),
-        ("Blues", r.blues),
+        ("Purples", r.purples),
         ("Reds", r.reds),
+        ("Offsides", r.offsides),
         ("Time", f"{int(minutes):02d}:{seconds:05.2f}"),
         ("Score", r.score),
     ]

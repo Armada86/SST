@@ -60,7 +60,8 @@ Ball speed was `792 / milliseconds` km/h between two proximity pulses.
 ## Not carried over
 
 - GPIO driving: replaced by the simulation in `sst/engine.py`.
-- TCP remote control (play, stop, pause, resume): the dashboard will do this.
+- Angle adjustment has no control in the dashboard; it has no visible effect there.
+- TCP remote control: the game has its own Start, Pause and Stop buttons.
 - Joystick screen: it only displayed joystick input and did not control the game.
 - Ball speed readout: there is no sensor to measure in a simulation.
 - Manual lamp and piston buttons, used to test the hardware.

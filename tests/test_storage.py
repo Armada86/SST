@@ -43,7 +43,7 @@ def test_levels(store):
 
 
 def test_results(store):
-    r = RoundResult(7, "Sam", "L", 3, 1, 1, 1, 15, 12.5,
+    r = RoundResult(7, "Sam", "L", 3, 1, 1, 1, 0, 15, 12.5,
                     datetime(2026, 1, 1, tzinfo=timezone.utc))
     new_id = store.save_result(r)
     (saved,) = store.results(7)

@@ -17,7 +17,7 @@ from psycopg.types.json import Jsonb
 from .models import Level, Player, Rotation, RoundResult, Selector
 
 _RESULT_COLUMNS = ("player_id", "player_name", "level_name", "balls", "greens",
-                   "blues", "reds", "score", "duration_seconds", "played_at")
+                   "purples", "reds", "offsides", "score", "duration_seconds", "played_at")
 
 
 def _level(name: str, settings: dict) -> Level:
