@@ -6,6 +6,29 @@ const VIEW = { width: 800, height: 650, horizon: 250, focal: 720, eye: 2.4, back
 const LEVELS = { low: [0.17, 1.55], high: [1.62, 3.03] };
 const SHOOTER_HEIGHT = { low: 0.65, high: 1.91 };
 const WALL_TOP = 3.6;
+// Stands behind the machine, in metres. The camera never gets further than
+// 11.55 m from the centre, so they start outside that.
+const STANDS = { rows: 12, radius: 12.2, depth: 0.9, base: 0.7, rise: 0.75, parts: 48 };
+const SHIRTS = ["#d94141", "#e8e8e8", "#2f6fd1", "#f2c230", "#7b4fc4", "#2fa36b"];
+const SKINS = ["#f0c7a0", "#c68a63", "#8d5a3b"];
+
+// The same crowd every time: a simple seeded generator places the people.
+function makeCrowd() {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  return Array.from({ length: STANDS.rows }, (_, row) => {
+    const radius = STANDS.radius + row * STANDS.depth;
+    const seats = Math.floor((2 * Math.PI * radius) / 0.62), people = [];
+    for (let i = 0; i < seats; i++) {
+      if (random() < 0.1) continue;  // an empty seat
+      people.push({ angle: ((i + random() * 0.3) / seats) * Math.PI * 2,
+                    shirt: Math.floor(random() * SHIRTS.length),
+                    skin: Math.floor(random() * SKINS.length),
+                    phase: random() * Math.PI * 2 });
+    }
+    return people;
+  });
+}
 
 // A classic ball: white, with a black patch in the middle, five more round the
 // edge and the seams between them. It turns as it moves.
@@ -57,6 +80,7 @@ function createView3D(ctx) {
   let cam = null, panels = [];
   const logo = new Image();
   logo.src = BADGE;
+  const crowd = makeCrowd();
 
   function aim(player, yaw) {
     const back = VIEW.back * METRE(), fx = Math.cos(yaw), fy = Math.sin(yaw);
@@ -99,6 +123,61 @@ function createView3D(ctx) {
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = width; ctx.stroke(); }
   }
 
+  // Back row first, so each row in front covers the feet of the one behind.
+  function drawStands(time) {
+    const at = (radius, angle, h) =>
+      toCamera(MID + radius * METRE() * Math.cos(angle), MID + radius * METRE() * Math.sin(angle), h);
+    for (let row = STANDS.rows - 1; row >= 0; row--) {
+      const radius = STANDS.radius + row * STANDS.depth, floor = STANDS.base + row * STANDS.rise;
+      ctx.beginPath();  // the concrete step under this row
+      for (let i = 0; i < STANDS.parts; i++) {
+        const a = (i / STANDS.parts) * Math.PI * 2, b = ((i + 1) / STANDS.parts) * Math.PI * 2;
+        const quad = clip([at(radius, a, floor - STANDS.rise), at(radius, b, floor - STANDS.rise),
+                           at(radius, b, floor), at(radius, a, floor)]);
+        if (quad.length < 3) continue;
+        quad.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+      }
+      ctx.fillStyle = row % 2 ? "#4a5a66" : "#41505b";
+      ctx.fill();
+      const shirts = SHIRTS.map(() => new Path2D()), heads = SKINS.map(() => new Path2D());
+      for (const person of crowd[row]) {
+        const c = at(radius, person.angle, floor + 0.05 * Math.sin(time / 260 + person.phase));
+        if (c[2] < 1) continue;
+        const [x, y] = project(c), m = VIEW.focal / c[2];  // pixels per metre
+        if (x < -20 || x > VIEW.width + 20 || y < -20) continue;
+        shirts[person.shirt].rect(x - 0.2 * m, y - 0.55 * m, 0.4 * m, 0.55 * m);
+        heads[person.skin].moveTo(x + 0.13 * m, y - 0.68 * m);
+        heads[person.skin].arc(x, y - 0.68 * m, 0.13 * m, 0, Math.PI * 2);
+      }
+      SHIRTS.forEach((colour, i) => { ctx.fillStyle = colour; ctx.fill(shirts[i]); });
+      SKINS.forEach((colour, i) => { ctx.fillStyle = colour; ctx.fill(heads[i]); });
+    }
+    // Shade the crowd a little so the machine and the ball stay easy to see.
+    ctx.fillStyle = "rgba(8,16,24,.36)";
+    ctx.fillRect(0, 0, VIEW.width, VIEW.horizon + 90);  // the pitch is drawn over this
+  }
+
+  // The netting that closes a window: cords across and down its opening.
+  function net(column, h0, h1) {
+    const corners = wallQuad(column, h0, h1);
+    const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+    const cord = (a, b) => {
+      if (a[2] < VIEW.near && b[2] < VIEW.near) return;
+      if (a[2] < VIEW.near) a = mix(a, b, (VIEW.near - a[2]) / (b[2] - a[2]));
+      if (b[2] < VIEW.near) b = mix(b, a, (VIEW.near - b[2]) / (a[2] - b[2]));
+      ctx.moveTo(...project(a));
+      ctx.lineTo(...project(b));
+    };
+    const [bl, br, tr, tl] = corners;
+    ctx.beginPath();
+    for (let i = 1; i < 9; i++) cord(mix(bl, br, i / 9), mix(tl, tr, i / 9));
+    for (let i = 1; i < 9; i++) cord(mix(bl, tl, i / 9), mix(br, tr, i / 9));
+    ctx.strokeStyle = "rgba(225,235,230,.5)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
   function wallQuad(column, h0, h1, shrink = 0) {
     const a = angleOf(column), half = COLUMN / 2 - shrink;
     const left = polar(PITCH, a + half), right = polar(PITCH, a - half);
@@ -113,6 +192,12 @@ function createView3D(ctx) {
     const [x, y] = project(c);
     ctx.fillStyle = colour;
     ctx.font = `600 ${Math.min(34, (VIEW.focal * size) / c[2])}px system-ui, sans-serif`;
+    if (colour === "#ffffff") {  // outlined, to read against the crowd
+      ctx.strokeStyle = "rgba(0,0,0,.7)";
+      ctx.lineWidth = 4;
+      ctx.lineJoin = "round";
+      ctx.strokeText(text, x, y);
+    }
     ctx.fillText(text, x, y);
   }
 
@@ -144,11 +229,12 @@ function createView3D(ctx) {
         const quad = clip(wallQuad(column, h0 - 0.1, h1 + 0.05));
         if (quad.length < 3) continue;
         path(quad);
-        ctx.fillStyle = tower ? "#eceff1" : "rgba(14,52,36,.92)";
+        ctx.fillStyle = tower ? "#eceff1" : "rgba(10,36,28,.45)";
         ctx.fill();
         ctx.strokeStyle = tower ? "#90a4ae" : "#e8eee8";
         ctx.lineWidth = 2.5;
         ctx.stroke();
+        if (!tower) net(column, h0, h1);
         let number;
         if (tower) {
           number = k * 2 + (high ? 2 : 1);
@@ -159,7 +245,7 @@ function createView3D(ctx) {
           if (high) crest(column, 2.75);
         } else {
           number = (k * 6 + (column % 7) - 1) * 2 + (high ? 2 : 1);
-          label(number, column, (h0 + h1) / 2, "#8fae98", 0.28);
+          label(number, column, (h0 + h1) / 2, "#ffffff", 0.28);
         }
         if (!faint) panels.push({ points: quad, window: tower ? null : number });
         const glow = lit.find((l) => l.cell.column === column && l.cell.high === high);
@@ -311,6 +397,7 @@ function createView3D(ctx) {
     ctx.fillRect(0, VIEW.horizon, VIEW.width, VIEW.height - VIEW.horizon);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    drawStands(performance.now());
     disc(PITCH, "#2f8f3a");
     disc(CIRCLE, null, "#eef6ee", 4);
     drawWall(lit, VIEW.back, aimed);
