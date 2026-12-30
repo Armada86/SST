@@ -50,6 +50,7 @@ function createGame(root, data, send) {
   const canvas = root.querySelector("canvas");
   const ctx = canvas.getContext("2d");
   const engine = createEngine(cfg);
+  const belt = createConveyor();
   const view3d = createView3D(ctx);
   // The richer view needs WebGL; without it the flat drawing is used.
   // A fresh canvas each round: a released graphics context cannot be reused.
@@ -84,7 +85,7 @@ function createGame(root, data, send) {
     const osc = audio.createOscillator(), gain = audio.createGain();
     osc.type = type;
     osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.08, audio.currentTime);
+    gain.gain.setValueAtTime(0.05, audio.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + seconds);
     osc.connect(gain).connect(audio.destination);
     osc.start();
@@ -118,6 +119,7 @@ function createGame(root, data, send) {
       if (ev.phase === "firing") {
         newBall();
         const shot = cfg.shots[ev.ball - 1];
+        belt.fire(shot.shooter);
         say(`Ball ${ev.ball} from shooter ${shot.shooter}, speed ${shot.speed}`, 2.5);
         beep(720, 0.5);
       }
@@ -206,6 +208,9 @@ function createGame(root, data, send) {
       ball.y = k.from.y + (k.to.y - k.from.y) * k.t;
       if (k.t === 1) {
         k.done = true;
+        // Through the window and down onto the conveyor behind it.
+        const cell = windowCell(k.window), [h0, h1] = LEVELS[cell.high ? "high" : "low"];
+        belt.drop(angleOf(cell.column), (h0 + h1) / 2);
         if (engine.window === k.window) engine.registerGoal();
       }
       return;
@@ -353,7 +358,7 @@ function createGame(root, data, send) {
     ctx.clearRect(0, 0, width, height);
     if (gl) glCanvas.hidden = !is3d;
     if (is3d) {
-      const scene = ball && { x: ball.x, y: ball.y, h: ballHeight(), held: ball.held };
+      const scene = ball && !ball.kick?.done && { x: ball.x, y: ball.y, h: ballHeight(), held: ball.held };
       if (scene?.held) {  // at the player's right foot, where it can be seen
         // Dribbling: each touch of the right foot pushes it a little ahead.
         const touched = (1 - Math.cos(pose.stride)) / 2 * pose.run;
@@ -361,7 +366,7 @@ function createGame(root, data, send) {
         scene.y = player.y + Math.cos(yaw) * 16 + Math.sin(player.face) * 22 * touched;
         scene.h += 0.07 * Math.sin(touched * Math.PI);
       }
-      const view = { player, pose, yaw, ball: scene, lit: litCells(), outside: isOutside(),
+      const view = { player, pose, yaw, belt, ball: scene, lit: litCells(), outside: isOutside(),
                      aimed: full ? aimedColumn() : null };
       if (gl) {
         view3d.locate(view);
@@ -460,6 +465,7 @@ function createGame(root, data, send) {
       engine.tick(dt);
       handleEvents();
       moveBall(dt);
+      belt.update(dt);
       if (engine.ball && dist(player, { x: MID, y: MID }) > CIRCLE) engine.registerOffside();
       handleEvents();
     }
@@ -467,7 +473,7 @@ function createGame(root, data, send) {
     hud();
     // The crowd is heard while a round runs, and as the last cheer dies away.
     if (engine.phase === "finished") finishedFor += dt;
-    crowdSound?.set(muted || engine.paused || engine.phase === "ready" || finishedFor > 3.5 ? 0 : 1);
+    crowdSound?.set(muted || engine.paused || engine.phase === "ready" || finishedFor > 3.5 ? 0 : 0.55);
     frame = requestAnimationFrame(loop);
   }
 

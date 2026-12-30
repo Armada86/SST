@@ -93,3 +93,30 @@ def test_faster_passes_travel_further():
     out = [sum(map(gets_out, speed)) / len(speed) for speed in spots]
     assert out[:3] == [0, 0, 0]
     assert 0.4 < out[3] < 0.65
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_conveyor_fills_only_towers_that_are_not_full():
+    script = ENGINE_JS.with_name("conveyor.js").read_text() + """
+    let seed = 3;
+    const c = createConveyor(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
+    const run = (seconds) => { for (let t = 0; t < seconds; t += 0.05) c.update(0.05); };
+    run(90);
+    const filled = [...c.stock], waiting = c.balls.length;
+    run(30);
+    const settled = c.balls.length;
+    c.fire(3); c.fire(4);
+    const after = [...c.stock];
+    run(60);
+    c.drop(1.0, 2.3);
+    const falling = c.balls.at(-1).state;
+    run(3);
+    console.log(JSON.stringify({filled, waiting, settled, after, again: c.stock, falling,
+                                states: [...new Set(c.balls.map((b) => b.state))]}));
+    """
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    got = json.loads(out.stdout)
+    assert got["filled"] == got["again"] == [5, 5, 5, 5]
+    assert got["waiting"] == got["settled"] == 30 - (3 + 1 + 4 + 2)
+    assert got["after"] == [5, 3, 5, 5]
+    assert got["falling"] == "drop" and got["states"] == ["belt"]

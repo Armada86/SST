@@ -132,13 +132,6 @@ function createViewGL(canvas) {
   scene.add(blades);
 
   // ---- the wall: 24 pairs of windows and 4 towers ------------------------------
-  const netMap = texture(256, 256, (ctx) => {
-    ctx.strokeStyle = "rgba(235,242,238,.85)"; ctx.lineWidth = 2;
-    for (let i = 0; i <= 9; i++) {
-      const p = (i * 256) / 9;
-      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 256); ctx.moveTo(0, p); ctx.lineTo(256, p); ctx.stroke();
-    }
-  });
   const brushed = texture(256, 256, (ctx) => {
     ctx.fillStyle = "#777"; ctx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 900; i++) {
@@ -200,8 +193,6 @@ function createViewGL(canvas) {
         decal(text("S" + number, "#ff6a3d"), 0.6, 0.3, g).position.set(0, hole + 0.36, 0.04);
         if (up) decal(badge, 0.95, 0.95 * badgeShape, g, { map: badge }).position.set(0, 2.76, 0.05);
       } else {
-        const net = decal(netMap, chord, h1 - h0, g, { side: T.DoubleSide, opacity: 0.6 });
-        net.position.set(0, y, 0);
         decal(text(String(number), "#ffffff"), 0.56, 0.28, g).position.set(0, y, 0.03);
       }
       const light = new T.MeshBasicMaterial({ color: 0xffffff });
@@ -225,6 +216,44 @@ function createViewGL(canvas) {
     const materials = [];
     g.traverse((o) => { if (o.material) materials.push([o.material, o.material.opacity, o.material.transparent]); });
     columns.push({ g, x: g.position.x, z: g.position.z, materials, faint: false });
+  }
+
+  // ---- outer frame and net -----------------------------------------------------
+  const netMap = texture(256, 256, (ctx) => {
+    ctx.strokeStyle = "rgba(235,242,238,.8)"; ctx.lineWidth = 2;
+    for (let i = 0; i <= 8; i++) {
+      const p = (i * 256) / 8;
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 256); ctx.moveTo(0, p); ctx.lineTo(256, p); ctx.stroke();
+    }
+  }, { repeat: [2, 3] });
+  const frameSteel = standard({ color: 0x9aa7b0, metalness: 0.85, roughness: 0.45 });
+  const span = 2 * FRAME.radius * Math.sin(Math.PI / 24);
+  const bays = Array.from({ length: 24 }, (_, i) => {
+    const a = ((i + 0.5) / 24) * Math.PI * 2, r = FRAME.radius * Math.cos(Math.PI / 24);
+    const g = new T.Group();
+    g.position.set(r * Math.cos(a), 0, r * Math.sin(a));
+    g.rotation.y = -Math.PI / 2 - a;
+    decal(netMap, span, FRAME.height, g, { side: T.DoubleSide, opacity: 0.32 }).position.y = FRAME.height / 2;
+    box(span, 0.06, 0.06, frameSteel, 0, FRAME.height, 0, g);
+    box(0.06, FRAME.height, 0.06, frameSteel, -span / 2, FRAME.height / 2, 0, g);
+    scene.add(g);
+    return g;
+  });
+
+  // ---- ball return conveyor ------------------------------------------------------
+  const chain = standard({ color: 0x252c31, metalness: 0.7, roughness: 0.55 });
+  flat(mesh(new T.RingGeometry(BELT.radius - 0.2, BELT.radius + 0.2, 128), chain), 0.015);
+  for (const radius of [BELT.radius - 0.22, BELT.radius + 0.22]) {
+    flat(mesh(new T.TorusGeometry(radius, 0.022, 6, 160), frameSteel), 0.05);
+  }
+  const slats = new T.InstancedMesh(new T.BoxGeometry(0.38, 0.02, 0.06), frameSteel, 240);
+  const orange = standard({ color: 0xd9641e, metalness: 0.6, roughness: 0.45 });
+  for (let k = 0; k < 4; k++) {  // an elevator behind each tower
+    const a = -Math.PI / 2 - (k * Math.PI) / 2;
+    for (const off of [-0.17, 0.17]) {
+      box(0.05, BELT.lift, 0.05, orange, (BELT.radius + 0.05) * Math.cos(a) - off * Math.sin(a), BELT.lift / 2,
+          (BELT.radius + 0.05) * Math.sin(a) + off * Math.cos(a), scene);
+    }
   }
 
   // ---- stands and crowd ---------------------------------------------------------
@@ -327,6 +356,29 @@ function createViewGL(canvas) {
   });
   const ballShadow = flat(decal(shade, 0.4, 0.4, scene), 0.07);
   const axis = new T.Vector3();
+  const returning = new T.InstancedMesh(new T.SphereGeometry(0.13, 16, 12), ball.material, 80);
+  returning.frustumCulled = slats.frustumCulled = false;
+  scene.add(slats, returning);
+  function runBelt(belt, hidden) {
+    for (let i = 0; i < slats.count; i++) {
+      const a = (i / slats.count) * Math.PI * 2 + belt.travelled;
+      dummy.position.set(BELT.radius * Math.cos(a), 0.03, BELT.radius * Math.sin(a));
+      dummy.rotation.set(0, -a, 0);
+      dummy.scale.setScalar(hidden(dummy.position.x, dummy.position.z) ? 0 : 1);
+      dummy.updateMatrix();
+      slats.setMatrixAt(i, dummy.matrix);
+    }
+    returning.count = Math.min(80, belt.balls.length);
+    for (let i = 0; i < returning.count; i++) {
+      const b = belt.balls[i];
+      dummy.position.set(b.radius * Math.cos(b.angle), b.h, b.radius * Math.sin(b.angle));
+      dummy.rotation.set(b.roll, -b.angle, 0, "YXZ");
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      returning.setMatrixAt(i, dummy.matrix);
+    }
+    slats.instanceMatrix.needsUpdate = returning.instanceMatrix.needsUpdate = true;
+  }
 
   // ---- player ---------------------------------------------------------------------
   // Built facing +x: x is forward, y up and z to the player's right.
@@ -487,7 +539,7 @@ function createViewGL(canvas) {
     if (high) effects(across, height);
   }
 
-  function draw({ player, pose: body, yaw, ball: at, lit, outside, aimed }, width, time) {
+  function draw({ player, pose: body, yaw, belt, ball: at, lit, outside, aimed }, width, time) {
     resize(width);
     const fx = Math.cos(yaw), fz = Math.sin(yaw), [px, pz] = metres(player);
     camera.position.set(px - fx * VIEW.back, VIEW.eye, pz - fz * VIEW.back);
@@ -506,6 +558,9 @@ function createViewGL(canvas) {
         m.needsUpdate = true;
       }
     });
+    // The net, like the wall, never stands between the camera and the player.
+    for (const bay of bays) bay.visible = depth(bay.position.x, bay.position.z) >= VIEW.back;
+    runBelt(belt, (x, z) => depth(x, z) < VIEW.near);
     for (const g of glows.values()) g.glow.visible = false;
     for (const { cell, colour } of lit) {
       const g = glows.get(cell.column + (cell.high ? "high" : "low"));

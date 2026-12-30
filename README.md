@@ -17,6 +17,8 @@ player steps across to trap it.
 - The 3D view uses Three.js (bundled, MIT licence) for the crowd, grass,
   materials, glowing lights, floodlight beams and colour grading. A button
   switches between high and low quality; a slow phone is set to low by itself.
+- Behind the wall, a net hangs on the outer frame and a conveyor carries balls
+  back to any tower that is not full (`sst/web/conveyor.js`, for show only).
 - Spectators' sounds are made in code (`sst/web/crowd.js`). The advertising
   boards show brand names listed in `ADS` in `sst/web/view3d.js`; showing a
   real brand needs that brand's permission.

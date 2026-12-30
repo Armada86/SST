@@ -167,24 +167,41 @@ function createView3D(ctx) {
     ctx.fillRect(0, 0, VIEW.width, VIEW.horizon + 90);  // the pitch is drawn over this
   }
 
-  // The netting that closes a window: cords across and down its opening.
-  function net(column, h0, h1) {
-    const corners = wallQuad(column, h0, h1);
-    const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  // The net hangs on the outer frame, and the conveyor runs just inside it.
+  function drawOuter(belt, playerDepth) {
+    const at = (radius, angle, h) =>
+      toCamera(MID + radius * METRE() * Math.cos(angle), MID + radius * METRE() * Math.sin(angle), h);
+    const ahead = (p) => p[2] >= Math.max(VIEW.near, playerDepth);  // nothing in front of the player
     const cord = (a, b) => {
-      if (a[2] < VIEW.near && b[2] < VIEW.near) return;
-      if (a[2] < VIEW.near) a = mix(a, b, (VIEW.near - a[2]) / (b[2] - a[2]));
-      if (b[2] < VIEW.near) b = mix(b, a, (VIEW.near - b[2]) / (a[2] - b[2]));
+      if (!ahead(a) || !ahead(b)) return;
       ctx.moveTo(...project(a));
       ctx.lineTo(...project(b));
     };
-    const [bl, br, tr, tl] = corners;
     ctx.beginPath();
-    for (let i = 1; i < 9; i++) cord(mix(bl, br, i / 9), mix(tl, tr, i / 9));
-    for (let i = 1; i < 9; i++) cord(mix(bl, tl, i / 9), mix(br, tr, i / 9));
-    ctx.strokeStyle = "rgba(225,235,230,.5)";
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * Math.PI * 2, b = ((i + 1) / 96) * Math.PI * 2;
+      for (let row = 0; row <= 8; row++) cord(at(FRAME.radius, a, (row * FRAME.height) / 8), at(FRAME.radius, b, (row * FRAME.height) / 8));
+      for (let j = 0; j < 3; j++) {
+        const c = a + ((b - a) * j) / 3;
+        cord(at(FRAME.radius, c, 0), at(FRAME.radius, c, FRAME.height));
+      }
+    }
+    ctx.strokeStyle = "rgba(225,235,230,.3)";
     ctx.lineWidth = 1;
     ctx.stroke();
+    for (const [radius, colour, width] of [[BELT.radius - 0.2, "#8b979f", 3], [BELT.radius + 0.2, "#8b979f", 3]]) {
+      ctx.beginPath();
+      for (let i = 0; i < 96; i++) cord(at(radius, (i / 96) * Math.PI * 2, 0.04), at(radius, ((i + 1) / 96) * Math.PI * 2, 0.04));
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = width;
+      ctx.stroke();
+    }
+    for (const ball of belt.balls) {
+      const c = at(ball.radius, ball.angle, ball.h);
+      if (!ahead(c)) continue;
+      const [x, y] = project(c);
+      drawSoccerBall(ctx, x, y, Math.max(2, (VIEW.focal * 0.13) / c[2]), ball.roll);
+    }
   }
 
   function wallQuad(column, h0, h1, shrink = 0) {
@@ -238,12 +255,11 @@ function createView3D(ctx) {
         const quad = clip(wallQuad(column, h0 - 0.1, h1 + 0.05));
         if (quad.length < 3) continue;
         path(quad);
-        ctx.fillStyle = tower ? "#eceff1" : "rgba(10,36,28,.45)";
+        ctx.fillStyle = tower ? "#eceff1" : "rgba(10,36,28,.12)";
         ctx.fill();
         ctx.strokeStyle = tower ? "#90a4ae" : "#e8eee8";
         ctx.lineWidth = 2.5;
         ctx.stroke();
-        if (!tower) net(column, h0, h1);
         let number;
         if (tower) {
           number = k * 2 + (high ? 2 : 1);
@@ -436,7 +452,7 @@ function createView3D(ctx) {
     drawSoccerBall(ctx, x, y, r, (ball.x + ball.y) / 25);
   }
 
-  function draw({ player, pose, yaw, ball, lit, outside, aimed }) {
+  function draw({ player, pose, yaw, belt, ball, lit, outside, aimed }) {
     const away = Math.cos(player.face - yaw) >= -0.2;  // we see the player's back
     aim(player, yaw);
     const sky = ctx.createLinearGradient(0, 0, 0, VIEW.horizon);
@@ -451,6 +467,7 @@ function createView3D(ctx) {
     drawStands(performance.now());
     disc(PITCH, "#2f8f3a");
     disc(CIRCLE, null, "#eef6ee", 4);
+    drawOuter(belt, VIEW.back);
     drawWall(lit, VIEW.back, aimed);
     // Far things first. A held ball is always shown, even behind the player.
     const behind = ball && !ball.held && toCamera(ball.x, ball.y, 0)[2] > VIEW.back;
