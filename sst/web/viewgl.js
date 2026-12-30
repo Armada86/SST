@@ -114,6 +114,7 @@ function createViewGL(canvas) {
   const circle = CIRCLE / METRE();
   flat(mesh(new T.RingGeometry(circle - 0.05, circle + 0.05, 96),
             standard({ color: 0xcfd8cf, roughness: 0.9 })), 0.012);
+  flat(mesh(new T.CircleGeometry(0.12, 32), standard({ color: 0xcfd8cf, roughness: 0.9 })), 0.012);  // centre spot
 
   // Blades of grass, all one shape drawn many times.
   const blade = new T.BufferGeometry();
@@ -126,7 +127,7 @@ function createViewGL(canvas) {
     dummy.position.set(r * Math.cos(a), 0, r * Math.sin(a));
     dummy.rotation.set((random() - 0.5) * 0.6, random() * Math.PI, (random() - 0.5) * 0.6);
     dummy.scale.setScalar(0.6 + random() * 0.8);
-    if (Math.abs(r - circle) < 0.07) dummy.scale.setScalar(0.001);  // keep the line clean
+    if (Math.abs(r - circle) < 0.07 || r < 0.14) dummy.scale.setScalar(0.001);  // keep the line clean
     dummy.updateMatrix();
     blades.setMatrixAt(i, dummy.matrix);
     blades.setColorAt(i, tint.setHSL(0.34 + random() * 0.04, 0.6, 0.14 + random() * 0.1));
@@ -153,7 +154,7 @@ function createViewGL(canvas) {
     ctx.fillStyle = ink;
     ctx.fillText(name, 256, 84);
   })]));
-  const columns = [], glows = new Map(), aims = [];
+  const columns = [], glows = new Map(), aims = [], headers = [];
   const box = (w, h, d, material, x, y, z, parent) => {
     const m = mesh(new T.BoxGeometry(w, h, d), material, parent);
     m.position.set(x, y, z);
@@ -182,8 +183,12 @@ function createViewGL(canvas) {
     const sensor = standard({ color: 0xe3ad10, roughness: 0.45 });  // the goal sensors, behind the posts
     for (const x of [-chord / 2 + 0.05, chord / 2 - 0.05]) box(0.04, 2.86, 0.04, sensor, x, 1.6, -0.075, g);
     for (const y of [0.11, 1.59, 3.08]) box(chord, 0.075, 0.09, metal, 0, y, 0, g);
-    box(chord, 0.5, 0.05, white, 0, 3.36, 0, g);
-    if (!tower) {
+    const header = box(chord, 0.5, 0.05, white, 0, 3.36, 0, g);  // the board above the windows
+    if (tower) {  // the club's own board, on the line with the sponsors
+      const crest = decal(badge, 0.46 / badgeShape, 0.46, g, { map: badge });
+      crest.position.set(0, 3.36, 0.05);
+      headers[column] = [header, crest];
+    } else {
       const map = boards.get(adFor(column)[0]);
       decal(map, chord - 0.07, 0.44, g, { color: 0xdddddd }).position.set(0, 3.36, 0.05);
     }
@@ -195,7 +200,6 @@ function createViewGL(canvas) {
         const hole = SHOOTER_HEIGHT[level];
         box(chord * 0.4, 0.5, 0.05, standard({ color: 0x141a20, roughness: 0.3, metalness: 0.6 }), 0, hole, 0.01, g);
         decal(text("S" + number, "#ff6a3d"), 0.6, 0.3, g).position.set(0, hole + 0.36, 0.04);
-        if (up) decal(badge, 0.95, 0.95 * badgeShape, g, { map: badge }).position.set(0, 2.76, 0.05);
       } else {
         decal(text(String(number), "#ffffff"), 0.56, 0.28, g).position.set(0, y, 0.03);
       }
@@ -221,6 +225,9 @@ function createViewGL(canvas) {
     g.traverse((o) => { if (o.material) materials.push([o.material, o.material.opacity, o.material.transparent]); });
     columns.push({ g, x: g.position.x, z: g.position.z, materials, faint: false });
   }
+
+  // The intro cuts tower 0 open, but leaves its board in place.
+  const cutAway = columns[0].g.children.filter((o) => o.visible && !headers[0].includes(o));
 
   // ---- outer frame and net -----------------------------------------------------
   const netMap = texture(256, 256, (ctx) => {
@@ -565,7 +572,8 @@ function createViewGL(canvas) {
   // What the opening animation borrows from the game, and gives back after it.
   function staging(on) {
     if (intro) intro.group.visible = on;
-    columns[0].g.visible = lifts[0].visible = lifts[1].visible = returning.visible = !on;
+    for (const o of cutAway) o.visible = !on;
+    lifts[0].visible = lifts[1].visible = returning.visible = !on;
   }
 
   function draw({ player, pose: body, yaw, belt, ball: at, lit, outside, aimed }, width, time) {

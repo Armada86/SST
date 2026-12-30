@@ -227,12 +227,12 @@ function createView3D(ctx) {
     ctx.fillText(text, x, y);
   }
 
-  // The logo above each tower, as on the real machine.
+  // The club's logo on the board above each tower, in line with the sponsors.
   function crest(column, h) {
     const p = polar(PITCH, angleOf(column));
     const c = toCamera(p.x, p.y, h);
     if (c[2] < 1 || !logo.complete || !logo.naturalWidth) return;
-    const [x, y] = project(c), width = Math.min(220, (VIEW.focal * 1.15) / c[2]);
+    const [x, y] = project(c), width = Math.min(220, (VIEW.focal * 0.76) / c[2]);
     const height = (width * logo.naturalHeight) / logo.naturalWidth;
     ctx.drawImage(logo, x - width / 2, y - height / 2, width, height);
   }
@@ -267,7 +267,6 @@ function createView3D(ctx) {
           const hole = clip(wallQuad(column, h - 0.25, h + 0.25, COLUMN * 0.3));
           if (hole.length > 2) { path(hole); ctx.fillStyle = "#26323a"; ctx.fill(); }
           label("S" + number, column, h + 0.46, "#c8481f", 0.26);
-          if (high) crest(column, 2.75);
         } else {
           number = (k * 6 + (column % 7) - 1) * 2 + (high ? 2 : 1);
           label(number, column, (h0 + h1) / 2, "#ffffff", 0.28);
@@ -308,6 +307,7 @@ function createView3D(ctx) {
         ctx.fillStyle = back;
         ctx.fill();
         ctx.stroke();
+        if (tower) crest(column, (LEVELS.high[1] + WALL_TOP) / 2 + 0.02);
         if (name) label(name, column, (LEVELS.high[1] + WALL_TOP) / 2 + 0.02, ink, name.length > 7 ? 0.16 : 0.26);
       }
     }
@@ -467,6 +467,7 @@ function createView3D(ctx) {
     drawStands(performance.now());
     disc(PITCH, "#2f8f3a");
     disc(CIRCLE, null, "#eef6ee", 4);
+    disc(0.12 * METRE(), "#eef6ee");  // centre spot
     drawOuter(belt, VIEW.back);
     drawWall(lit, VIEW.back, aimed);
     // Far things first. A held ball is always shown, even behind the player.
