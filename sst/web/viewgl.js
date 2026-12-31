@@ -562,6 +562,30 @@ function createViewGL(canvas) {
     shards.instanceMatrix.needsUpdate = shards.instanceColor.needsUpdate = true;
   }
 
+  // ---- confetti, for the end of a round ------------------------------------------
+  const confetti = new T.InstancedMesh(new T.PlaneGeometry(0.14, 0.09),
+                                       new T.MeshBasicMaterial({ side: T.DoubleSide }), 420);
+  confetti.frustumCulled = false;
+  confetti.visible = false;
+  for (let i = 0; i < confetti.count; i++) {
+    confetti.setColorAt(i, tint.set(["#ff3b30", "#ffffff", "#ffd21a", "#22e04a", "#b04cff"][i % 5]));
+  }
+  scene.add(confetti);
+  function shower(t) {
+    confetti.visible = t !== null;
+    if (t === null) return;
+    for (let i = 0; i < confetti.count; i++) {
+      const a = piece(i, 1) * Math.PI * 2, r = Math.sqrt(piece(i, 2)) * 6.4;
+      const fall = piece(i, 3) * 9 + t * (0.9 + piece(i, 4));  // each falls, then starts again at the top
+      dummy.position.set(r * Math.cos(a) + 0.2 * Math.sin(t * 2 + i), 9 - (fall % 9), r * Math.sin(a));
+      dummy.rotation.set(t * 4 * piece(i, 5) + i, t * 3 * piece(i, 6), i);
+      dummy.scale.setScalar(t * 3 < piece(i, 3) ? 0 : 1);
+      dummy.updateMatrix();
+      confetti.setMatrixAt(i, dummy.matrix);
+    }
+    confetti.instanceMatrix.needsUpdate = true;
+  }
+
   // ---- player ---------------------------------------------------------------------
   // Built facing +x: x is forward, y up and z to the player's right.
   const figure = new T.Group(), upper = new T.Group();
@@ -642,7 +666,7 @@ function createViewGL(canvas) {
   figure.traverse((o) => { if (o.material && !skins.includes(o.material)) skins.push(o.material); });
 
   function pose(state) {
-    const { run, stride, kick } = state, swung = Math.sin(Math.PI * kick);
+    const { run, stride, kick, cheer } = state, swung = Math.sin(Math.PI * kick);
     const { hipY, legs: now } = legPose(state);
     const lean = 0.22 * run;  // into the sprint, bending at the hips
     upper.rotation.z = -lean;
@@ -669,6 +693,10 @@ function createViewGL(canvas) {
                      arm.side * (0.34 + 0.16 * swung)];
       const hand = [elbow[0] + 0.27 * Math.sin(b), elbow[1] - 0.27 * Math.cos(b) + 0.16 * swung,
                     arm.side * (0.37 - 0.07 * run + 0.34 * swung)];
+      if (cheer) {  // both arms up
+        elbow.splice(0, 3, 0.02, 1.7, arm.side * 0.42);
+        hand.splice(0, 3, 0.06, 1.96, arm.side * (0.5 + 0.04 * Math.sin(cheer * 9)));
+      }
       between(arm.upperArm, shoulder, elbow);
       between(arm.sleeve, shoulder, elbow, -0.06, 0.6);
       between(arm.cuff, shoulder, elbow, 0.52, 0.64);
@@ -753,6 +781,7 @@ function createViewGL(canvas) {
   function draw({ player, pose: body, yaw, belt, ball: at, lit, outside, aimed, shatter }, width, time) {
     resize(width);
     staging(false);
+    shower(null);
     if (bloom) bloom.threshold = 1.15;
     const fx = Math.cos(yaw), fz = Math.sin(yaw), [px, pz] = metres(player);
     camera.position.set(px - fx * VIEW.back, VIEW.eye, pz - fz * VIEW.back);
@@ -828,6 +857,7 @@ function createViewGL(canvas) {
       scene.add(intro.group);
     }
     staging(true);
+    shower(null);
     if (bloom) bloom.threshold = 2.4;  // from high up, only the lights themselves glow
     intro.camera.aspect = width / VIEW.height;
     intro.camera.updateProjectionMatrix();
@@ -853,6 +883,53 @@ function createViewGL(canvas) {
     present(scene, intro.camera);
   }
 
+  // The end of a round, `t` seconds in: the camera leaves the player, climbs
+  // over the machine and circles it, while the windows chase and confetti falls.
+  const sky = new T.PerspectiveCamera(55, 2, 0.1, 200);
+  const from = new T.Vector3(), to = new T.Vector3(), aim = new T.Vector3();
+  function drawFinale(t, width, belt, player, happy) {
+    resize(width);
+    staging(false);
+    if (bloom) bloom.threshold = 1.8;
+    const [px, pz] = metres(player), fx = Math.cos(player.face), fz = Math.sin(player.face);
+    const rise = Math.min(1, t / 4.5), s = rise * rise * (3 - 2 * rise);
+    const around = player.face + Math.PI + 0.3 * t;
+    from.set(px - fx * VIEW.back, VIEW.eye, pz - fz * VIEW.back);
+    to.set(9 * Math.cos(around), 10.5 + 1.5 * Math.sin(t * 0.35), 9 * Math.sin(around));
+    sky.position.lerpVectors(from, to, s);
+    aim.set(px * (1 - s), 1.2 - 0.6 * s, pz * (1 - s));
+    sky.lookAt(aim);
+    sky.aspect = width / VIEW.height;
+    sky.updateProjectionMatrix();
+
+    columns.forEach((c, i) => { aims[i].visible = false; fade(c, false); });
+    for (const bay of bays) bay.visible = true;
+    runBelt(belt, () => false);
+    for (const g of glows.values()) g.glow.visible = false;
+    const step = Math.floor(t * 8);
+    for (let column = 0; column < columns.length; column++) {
+      if (column % 7 === 0 || (column + step) % 4) continue;
+      const colour = [COLOURS.green, COLOURS.purple, COLOURS.red][Math.floor((column + step) / 4) % 3];
+      light(column, false, colour);
+      light(column, true, colour);
+    }
+    burst(null);
+    streak(null, 0);
+    shower(happy ? t : null);  // confetti and raised arms only for a score
+    pose({ run: 0, stride: 0, kick: 1, cheer: happy ? t + 0.01 : 0 });
+    figure.position.set(px, 0, pz);
+    figure.rotation.y = -player.face;
+    figureShadow.position.set(px, figureShadow.position.y, pz);
+    offside.visible = ball.visible = ballShadow.visible = false;
+    for (const m of skins) {
+      if (m.transparent !== Boolean(m.map)) m.needsUpdate = true;
+      m.transparent = Boolean(m.map);
+      m.opacity = 1;
+    }
+    if (high && frame++ % 2 === 0) seat(t * 1000);
+    present(scene, sky);
+  }
+
   function dispose() {
     composer?.dispose();
     pmrem.dispose();
@@ -861,5 +938,5 @@ function createViewGL(canvas) {
   }
 
   setQuality(true);
-  return { draw, drawIntro, setQuality, dispose };
+  return { draw, drawIntro, drawFinale, setQuality, dispose };
 }

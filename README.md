@@ -23,6 +23,9 @@ player steps across to trap it.
 - The player's knees and feet are worked out from where the feet must be
   (`sst/web/legs.js`); the shooters' wheels, motors and bolts are built in
   `sst/web/parts.js`.
+- After the last ball, "Round finished" appears with the score while the camera
+  climbs over the machine and circles it, with confetti if you scored. Done returns to the round setup.
+  A round that is stopped early ends without it.
 - Behind the wall, balls run in a slot between the turf and a paved kerb, with
   a low wire fence and a net behind, back to any tower that is not full
   (`sst/web/conveyor.js`, for show only). Yellow laser beams with a black

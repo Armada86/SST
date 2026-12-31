@@ -81,6 +81,7 @@ function createGame(root, data, send) {
   let ball = null, seen = 0, frame = 0, last = null, sent = false, muted = false;
   let note = "", noteFor = 0, flash = 0, clock = 0, audio = null;
   let intro = null;  // seconds into the opening animation, or null when over
+  let finale = null;  // seconds into the end-of-round film, or null before it
 
   const say = (text, seconds = 1.5) => { note = text; noteFor = seconds; };
 
@@ -141,7 +142,13 @@ function createGame(root, data, send) {
         shatter = { column: cell.column, high: cell.high, colour: COLOURS[kind], at: clock };
       }
       if (ev.phase === "miss") { say("Missed"); beep(220, 0.3, "sawtooth"); goals = 0; }
-      if (ev.phase === "finished") finish();
+      if (ev.phase === "finished") {
+        finish();
+        // Only a round played to its last ball ends with the film. The short
+        // wait lets the last ball and its points be seen.
+        const played = engine.outcomes.length === cfg.shots.length && !engine.outcomes.includes("stopped");
+        if (played && full) finale = -1.2;
+      }
     }
   }
 
@@ -153,6 +160,15 @@ function createGame(root, data, send) {
       send({ roundId: data.roundId, outcomes: engine.outcomes,
              offsides: engine.offsides, duration: engine.elapsed });
     }
+  }
+
+  function startFinale() {
+    root.classList.add("finale");
+    note = ""; pops = []; stick = null; keys.clear();
+    $("final").textContent = engine.score();
+    $("breakdown").innerHTML = `Green ${engine.greens} &middot; Purple ${engine.purples}<br>` +
+                               `Missed ${engine.reds} &middot; Offside ${engine.offsides}`;
+    [523, 659, 784, 1047].forEach((freq, i) => setTimeout(() => beep(freq, i < 3 ? 0.18 : 0.6, "triangle"), i * 140));
   }
 
   function turn(dt) {
@@ -371,6 +387,10 @@ function createGame(root, data, send) {
     if (gl) glCanvas.hidden = !is3d;
     if (intro !== null && gl) return drawOpening(width, height);
     if (intro !== null) endIntro();  // no 3D graphics: nothing to show
+    if (finale !== null && finale >= 0 && gl) {
+      glCanvas.hidden = false;
+      return gl.drawFinale(finale, width, belt, player, engine.score() > 0);
+    }
     if (is3d) {
       const scene = ball && !ball.kick?.done && { x: ball.x, y: ball.y, h: ballHeight(), held: ball.held };
       if (scene?.held) {  // at the player's right foot, where it can be seen
@@ -539,6 +559,11 @@ function createGame(root, data, send) {
       clock += dt;
       // The intro keeps to real time, even on a device that draws it slowly.
       if (intro !== null && last !== null && (intro += Math.min(0.25, elapsed)) >= INTRO_SECONDS) endIntro();
+      if (finale !== null) {
+        const before = finale;
+        finale += Math.min(0.25, elapsed);
+        if (before < 0 && finale >= 0) startFinale();
+      }
       noteFor -= dt;
       flash = Math.max(0, flash - dt);
       turn(dt);
@@ -620,6 +645,7 @@ function createGame(root, data, send) {
     localStorage.setItem("sst-quality", high ? "high" : "low");
     refocus();
   };
+  $("done").onclick = () => setFull(false);
   $("full").onclick = () => {
     // Leaving ends a round in play, and what was played is saved.
     if (engine.phase !== "finished" && engine.phase !== "ready") { engine.stop(); handleEvents(); }
