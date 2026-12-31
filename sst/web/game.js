@@ -4,6 +4,7 @@ const SIZE = 800, MID = SIZE / 2;
 const PITCH = 290, RING = 50, CIRCLE = PITCH * 0.326;  // as on the real pitch
 const COLUMN = (Math.PI * 2) / 28;
 const REACH = CIRCLE * 0.2, WALK = CIRCLE * 1.8, KICK_SECONDS = 0.45;
+const WINDUP = 0.13;  // the ball leaves when the swinging foot reaches it
 const PASS_SECONDS = { 1: 2.2, 2: 1.8, 3: 1.4, 4: 1.1 };
 const COLOURS = { green: "#22e04a", purple: "#b04cff", red: "#ff3b30", white: "#ffffff" };
 const MAP = { x: 712, y: 88, scale: 0.2 };  // the small top view inside the 3D view
@@ -74,6 +75,9 @@ function createGame(root, data, send) {
   // How the body is moving: where in the step, how hard (0 standing, 1 running)
   // and how far through a kick (1 = not kicking).
   const pose = { stride: 0, run: 0, kick: 1 };
+  // What the screen shows on top of the play: pop-ups, the countdown and a burst.
+  let pops = [], goals = 0, phaseAt = 0, shatter = null;
+  const pop = (text, colour, size = 76) => pops.push({ text, colour, size, at: clock });
   let ball = null, seen = 0, frame = 0, last = null, sent = false, muted = false;
   let note = "", noteFor = 0, flash = 0, clock = 0, audio = null;
   let intro = null;  // seconds into the opening animation, or null when over
@@ -114,8 +118,12 @@ function createGame(root, data, send) {
   function handleEvents() {
     for (; seen < engine.events.length; seen++) {
       const ev = engine.events[seen];
-      if (ev.kind === "offside") { say(`OFFSIDE  -${cfg.points.offside}`); beep(160, 0.4); flash = 0.4; }
+      if (ev.kind === "offside") {
+        say("OFFSIDE"); beep(160, 0.4); flash = 0.4;
+        pop(`-${cfg.points.offside}`, "#ff9f1a");
+      }
       if (ev.kind !== "phase") continue;
+      phaseAt = clock;
       if (ev.phase === "firing") {
         newBall();
         const shot = cfg.shots[ev.ball - 1];
@@ -126,9 +134,13 @@ function createGame(root, data, send) {
       if (ev.phase === "addressing" && !cfg.fireShooters) newBall();
       if (ev.phase === "goal") {
         const kind = engine.outcomes[engine.ball - 1];
-        say(`GOAL!  +${cfg.points[kind]}`); beep(1040, 0.35, "triangle");
+        noteFor = 0; beep(1040, 0.35, "triangle");
+        pop(`+${cfg.points[kind]}`, COLOURS[kind]);
+        if (++goals > 1) pop(`${goals} IN A ROW`, "#ffd21a", 38);
+        const cell = windowCell(ev.window);
+        shatter = { column: cell.column, high: cell.high, colour: COLOURS[kind], at: clock };
       }
-      if (ev.phase === "miss") { say("Missed"); beep(220, 0.3, "sawtooth"); }
+      if (ev.phase === "miss") { say("Missed"); beep(220, 0.3, "sawtooth"); goals = 0; }
       if (ev.phase === "finished") finish();
     }
   }
@@ -199,7 +211,8 @@ function createGame(root, data, send) {
     if (ball.kick) {
       const k = ball.kick;
       if (k.done) return;
-      k.t = Math.min(1, k.t + dt / KICK_SECONDS);
+      if (k.wait > 0) return void (k.wait -= dt);
+      k.t = Math.min(1, k.t + dt / (KICK_SECONDS - WINDUP));
       ball.x = k.from.x + (k.to.x - k.from.x) * k.t;
       ball.y = k.from.y + (k.to.y - k.from.y) * k.t;
       if (k.t === 1) {
@@ -229,8 +242,11 @@ function createGame(root, data, send) {
     if (!ball.held) return say("Get the ball first");
     const to = cellCentre(windowCell(window));
     ball.held = false;
-    ball.kick = { from: { x: ball.x, y: ball.y }, to, t: 0, window };
     player.face = Math.atan2(to.y - player.y, to.x - player.x);
+    // It sits in front of the right foot until the swing gets there.
+    const c = Math.cos(player.face), s = Math.sin(player.face);
+    [ball.x, ball.y] = [player.x + c * 16 - s * 4, player.y + s * 16 + c * 4];
+    ball.kick = { from: { x: ball.x, y: ball.y }, to, t: 0, wait: WINDUP, window };
     player.goal = null;
     pose.kick = 0;
     yawGoal = player.face;
@@ -365,6 +381,7 @@ function createGame(root, data, send) {
         scene.h += 0.07 * Math.sin(touched * Math.PI);
       }
       const view = { player, pose, yaw, belt, ball: scene, lit: litCells(), outside: isOutside(),
+                     shatter: shatter && { ...shatter, age: clock - shatter.at },
                      aimed: full ? aimedColumn() : null };
       if (gl) {
         view3d.locate(view);
@@ -396,6 +413,9 @@ function createGame(root, data, send) {
       ctx.restore();
     }
 
+    countdown(is3d ? width / 2 : (width - SIZE) / 2 + 52, is3d ? 56 : 52);
+    popups(is3d ? width / 2 + 230 : width / 2, is3d ? 225 : MID);  // beside the window
+
     if (flash > 0) {
       ctx.fillStyle = `rgba(255,59,48,${flash * 0.6})`;
       ctx.fillRect(0, 0, width, height);
@@ -416,12 +436,58 @@ function createGame(root, data, send) {
     }
   }
 
+  // The time left on the lit window, as a ring that runs down.
+  function countdown(x, y) {
+    const all = { green: cfg.greenSeconds, purple: cfg.purpleSeconds }[engine.phase];
+    if (!all) return;
+    const left = Math.max(0, all - (clock - phaseAt));
+    circle(x, y, 36, "rgba(8,14,20,.82)", "rgba(255,255,255,.2)", 9);
+    ctx.beginPath();
+    ctx.arc(x, y, 36, -Math.PI / 2, -Math.PI / 2 + (left / all) * Math.PI * 2);
+    ctx.strokeStyle = COLOURS[engine.phase];
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "italic 900 34px system-ui, sans-serif";
+    ctx.fillText(Math.ceil(left), x, y + 2);
+  }
+
+  // Points and streaks jump up from the middle and fade.
+  function popups(x, y) {
+    pops = pops.filter((p) => clock - p.at < 1.2);
+    for (const p of pops) {
+      const age = clock - p.at, grow = 1 + 0.5 * Math.max(0, 1 - age / 0.18);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (1.2 - age) / 0.4);
+      ctx.translate(x, y - 40 * age + (p.size < 50 ? 62 : 0));
+      ctx.scale(grow, grow);
+      ctx.font = `italic 900 ${p.size}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = p.size / 7;
+      ctx.strokeStyle = "rgba(6,12,18,.9)";
+      ctx.strokeText(p.text, 0, 0);
+      ctx.fillStyle = p.colour;
+      ctx.fillText(p.text, 0, 0);
+      ctx.restore();
+    }
+  }
+
   function hud() {
     const t = engine.elapsed;
     $("ball").textContent = `${engine.ball} / ${cfg.shots.length}`;
     $("time").textContent = `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-    for (const f of ["greens", "purples", "reds", "offsides"]) $(f).textContent = engine[f];
-    $("score").textContent = engine.score();
+    const counts = { greens: engine.greens, purples: engine.purples, reds: engine.reds,
+                     offsides: engine.offsides, score: engine.score() };
+    for (const [f, value] of Object.entries(counts)) {
+      const shown = $(f);
+      if (shown.textContent === String(value)) continue;
+      shown.textContent = value;
+      shown.animate?.([{ transform: "scale(1.7)", color: "#ffd21a" }, { transform: "scale(1)" }], 350);
+    }
     const running = engine.phase !== "ready" && engine.phase !== "finished";
     const canStart = engine.phase === "ready" && !reported.has(data.roundId) && intro === null;
     $("start").disabled = !canStart;

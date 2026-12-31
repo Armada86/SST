@@ -50,10 +50,18 @@ canvas:focus-visible { outline: 3px solid #c8481f; }
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .sst.full .stage { position: absolute; inset: 0; }
 .sst.full canvas { width: 100%; height: 100%; border-radius: 0; outline: none; }
-.sst.full .hud { position: absolute; z-index: 2; top: 6px; left: 8px; display: flex; gap: 3px;
-  pointer-events: none; font-size: 10px; }
-.sst.full .hud div { min-width: 46px; opacity: .9; padding: 2px 4px; }
-.sst.full .hud b { font-size: 15px; }
+/* A television scoreboard: the score first, then one strip of figures. */
+.sst.full .hud { position: absolute; z-index: 2; top: 6px; left: 8px; display: flex; gap: 0;
+  pointer-events: none; font: italic 800 9px system-ui, sans-serif; text-transform: uppercase;
+  letter-spacing: .04em; border-radius: 6px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,.45); }
+.sst.full .hud div { min-width: 40px; padding: 3px 4px 2px; border-radius: 0; color: #b9c6cf;
+  background: rgba(8,14,20,.86); border-top: 3px solid #5d6d79; }
+.sst.full .hud b { font-size: 16px; line-height: 1.15; }
+.sst.full .hud .g { border-top-color: #22e04a; } .sst.full .hud .p { border-top-color: #b04cff; }
+.sst.full .hud .r { border-top-color: #ff3b30; } .sst.full .hud .o { border-top-color: #ff9f1a; }
+.sst.full .hud .s { order: -1; min-width: 62px; background: linear-gradient(105deg, #e32219, #9d140f);
+  border-top-color: #fff; color: #fff; }
+.sst.full .hud .s b { font-size: 22px; line-height: 1; }
 .sst.full .buttons { position: absolute; z-index: 2; top: 56px; left: 8px; margin: 0; }
 .sst.full .buttons button { flex: none; min-height: 34px; padding: 0 10px; font-size: 12px;
   background: rgba(255,255,255,.85); }

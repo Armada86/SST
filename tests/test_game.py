@@ -120,3 +120,26 @@ def test_conveyor_fills_only_towers_that_are_not_full():
     assert got["waiting"] == got["settled"] == 30 - (3 + 1 + 4 + 2)
     assert got["after"] == [5, 3, 5, 5]
     assert got["falling"] == "drop" and got["states"] == ["belt"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
+def test_the_players_feet_do_not_slide_and_the_legs_keep_their_length():
+    script = (ENGINE_JS.with_name("legs.js").read_text() + """
+    const out = { slip: 0, bone: 0, contact: null };
+    for (const side of [0, 1]) {
+      let held = null;
+      for (let body = 0; body < 3; body += 0.01) {  // walking forwards at full pace
+        const stride = (body / 1.5) * Math.PI * 2, leg = legPose({ run: 1, stride, kick: 1 }).legs[side];
+        for (const [a, b] of [[leg.hip, leg.knee], [leg.knee, leg.foot]]) {
+          out.bone = Math.max(out.bone, Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.43));
+        }
+        const down = leg.foot[1] < 0.0901;
+        if (down && held !== null) out.slip = Math.max(out.slip, Math.abs(body + leg.foot[0] - held));
+        held = down ? (held ?? body + leg.foot[0]) : null;
+      }
+    }
+    out.contact = legPose({ run: 0, stride: 0, kick: CONTACT }).legs[1].foot;
+    console.log(JSON.stringify(out));""")
+    out = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert out["slip"] < 0.02 and out["bone"] < 1e-9
+    assert out["contact"] == pytest.approx([0.14, 0.12])  # the foot reaches the ball

@@ -35,7 +35,8 @@ function createIntro(T, ballMaterial, wall) {
     parent.add(m);
     return m;
   };
-  const box = (w, h, d, material, x, y, z, parent) => mesh(new T.BoxGeometry(w, h, d), material, x, y, z, parent);
+  const parts = createParts(T);
+  const box = (w, h, d, material, x, y, z, parent) => mesh(parts.box(w, h, d), material, x, y, z, parent);
   const up = new T.Vector3(0, 1, 0);
   function rod(a, b, radius, material) {  // a bar between two points
     const from = new T.Vector3(...a), way = new T.Vector3(...b).sub(from), length = way.length();
@@ -73,15 +74,15 @@ function createIntro(T, ballMaterial, wall) {
   const wheels = [];
   for (const y of [0.65, 1.91]) {
     for (const side of [-1, 1]) {
-      const wheel = new T.Group();
+      const wheel = parts.wheel(orange, steel, white);
       wheel.position.set(0.32, y, side * 0.245);
-      mesh(new T.CylinderGeometry(0.135, 0.135, 0.11, 36), orange, 0, 0, 0, wheel);
-      mesh(new T.CylinderGeometry(0.045, 0.045, 0.13, 20), steel, 0, 0, 0, wheel);
-      for (let n = 0; n < 3; n++) box(0.2, 0.114, 0.012, white, 0, 0, 0, wheel).rotation.y = (n * Math.PI) / 3;
       scene.add(wheel);
       wheels.push({ wheel, side, upper: y > 1 });
       mesh(new T.CylinderGeometry(0.035, 0.035, 0.08, 16), steel, 0.32, y - 0.09, side * 0.245);
-      box(0.34, 0.12, 0.26, white, 0.34, y - 0.19, side * 0.245);       // motor housing
+      const motor = parts.motor(white, steel);
+      motor.position.set(0.34, y - 0.19, side * 0.245);
+      motor.scale.set(1.6, 1.15, 1.4);
+      scene.add(motor);
       box(0.14, 0.24, 0.015, white, 0.34, y - 0.01, side * 0.108);      // ball guard
     }
     box(0.46, 0.035, 0.2, white, 0.36, y - 0.14, 0);
@@ -308,7 +309,7 @@ function createIntro(T, ballMaterial, wall) {
     const receiving = t > 3;  // the player turns to the tower for the pass
     return {
       face: receiving ? -Math.PI / 2 : -Math.PI / 2 + target,
-      kick: receiving ? 1 : clamp((t - kickAt + 0.27) / SWING_SECONDS),
+      kick: receiving ? 1 : clamp((t - kickAt) / SWING_SECONDS + CONTACT),
       lit: t < landAt ? { column: -target / COLUMN, high: false, colour: COLOURS.green } : null,
       travelled: (t * speed) / BELT.radius,
       open: t > 3.4 && t < 8.6,  // see through the walls beside the tower

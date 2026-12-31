@@ -81,6 +81,8 @@ function createViewGL(canvas) {
   };
   logo.src = BADGE;
   const badgeShape = 0.58;  // height over width
+  const parts = createParts(T);
+  const spinning = [];  // the wheels of each shooter, by its number
 
   // ---- sky and light ----------------------------------------------------------
   scene.background = texture(4, 256, (ctx) => {
@@ -156,7 +158,7 @@ function createViewGL(canvas) {
   })]));
   const columns = [], glows = new Map(), aims = [], headers = [];
   const box = (w, h, d, material, x, y, z, parent) => {
-    const m = mesh(new T.BoxGeometry(w, h, d), material, parent);
+    const m = mesh(parts.box(w, h, d), material, parent);
     m.position.set(x, y, z);
     return m;
   };
@@ -183,6 +185,21 @@ function createViewGL(canvas) {
     const sensor = standard({ color: 0xe3ad10, roughness: 0.45 });  // the goal sensors, behind the posts
     for (const x of [-chord / 2 + 0.05, chord / 2 - 0.05]) box(0.04, 2.86, 0.04, sensor, x, 1.6, -0.075, g);
     for (const y of [0.11, 1.59, 3.08]) box(chord, 0.075, 0.09, metal, 0, y, 0, g);
+    const boltMetal = standard({ color: 0x8d979e, metalness: 0.95, roughness: 0.35 });
+    const joints = [];
+    for (const x of [-chord / 2 + 0.07, chord / 2 - 0.07]) for (const y of [0.11, 1.59, 3.08]) {
+      box(0.13, 0.11, 0.012, metal, x, y, 0.045, g);  // a gusset plate over the joint
+      for (const dx of [-0.038, 0.038]) joints.push([x + dx, y, 0.057]);
+    }
+    if (tower) {
+      for (const [h0, h1] of [LEVELS.low, LEVELS.high]) for (const x of [-chord / 2 + 0.14, chord / 2 - 0.14]) {
+        joints.push([x, h0 + 0.12, 0.025], [x, h1 - 0.12, 0.025]);
+      }
+    }
+    const bolts = new T.InstancedMesh(parts.bolt, boltMetal, joints.length);
+    const at = new T.Object3D();
+    joints.forEach((p, i) => { at.position.set(...p); at.updateMatrix(); bolts.setMatrixAt(i, at.matrix); });
+    g.add(bolts);
     const header = box(chord, 0.5, 0.05, white, 0, 3.36, 0, g);  // the board above the windows
     if (tower) {  // the club's own board, on the line with the sponsors
       const crest = decal(badge, 0.46 / badgeShape, 0.46, g, { map: badge });
@@ -196,10 +213,30 @@ function createViewGL(canvas) {
       const up = level === "high", [h0, h1] = LEVELS[level], y = (h0 + h1) / 2;
       const number = tower ? k * 2 + (up ? 2 : 1) : (k * 6 + (column % 7) - 1) * 2 + (up ? 2 : 1);
       if (tower) {
-        box(chord, h1 - h0, 0.04, white, 0, y, 0, g);
-        const hole = SHOOTER_HEIGHT[level];
-        box(chord * 0.4, 0.5, 0.05, standard({ color: 0x141a20, roughness: 0.3, metalness: 0.6 }), 0, hole, 0.01, g);
-        decal(text("S" + number, "#ff6a3d"), 0.6, 0.3, g).position.set(0, hole + 0.36, 0.04);
+        const hole = SHOOTER_HEIGHT[level], wide = 0.66, tall = 0.42;
+        const [foot, head] = [hole - tall / 2, hole + tall / 2];
+        // The panel is built round a real opening, with the shooter behind it.
+        for (const side of [-1, 1]) box((chord - wide) / 2, h1 - h0, 0.04, white, side * (chord + wide) / 4, y, 0, g);
+        box(wide, foot - h0, 0.04, white, 0, (h0 + foot) / 2, 0, g);
+        box(wide, h1 - head, 0.04, white, 0, (head + h1) / 2, 0, g);
+        const dark = standard({ color: 0x0b0f13, roughness: 0.8, metalness: 0.3 });
+        const orange = standard({ color: 0xf07a1a, roughness: 0.45, metalness: 0.1 });
+        const red = standard({ color: 0xb4271c, roughness: 0.4, metalness: 0.5 });
+        box(wide + 0.1, tall + 0.14, 0.02, dark, 0, hole - 0.02, -0.34, g);
+        box(wide, 0.035, 0.3, dark, 0, foot - 0.02, -0.17, g);
+        const pair = [];
+        for (const side of [-1, 1]) {
+          const wheel = parts.wheel(orange, metal, white);
+          wheel.position.set(side * 0.2, hole, -0.15);
+          const motor = parts.motor(white, metal);
+          motor.position.set(side * 0.2, hole - 0.15, -0.16);
+          g.add(wheel, motor);
+          pair.push({ wheel, side });
+          box(0.04, tall + 0.04, 0.05, red, side * (wide / 2 + 0.015), hole, 0.02, g);
+        }
+        for (const edge of [foot - 0.015, head + 0.015]) box(wide + 0.11, 0.04, 0.05, red, 0, edge, 0.02, g);
+        spinning[number] = pair;
+        decal(text("S" + number, "#ff6a3d"), 0.6, 0.3, g).position.set(0, hole + 0.38, 0.04);
       } else {
         decal(text(String(number), "#ffffff"), 0.56, 0.28, g).position.set(0, y, 0.03);
       }
@@ -259,13 +296,41 @@ function createViewGL(canvas) {
   }
   const slats = new T.InstancedMesh(new T.BoxGeometry(0.38, 0.02, 0.06), frameSteel, 240);
   const redSteel = standard({ color: 0x7e3a2c, metalness: 0.45, roughness: 0.5 });
-  const lifts = [];
-  for (let k = 0; k < 4; k++) {  // an elevator behind each tower
-    const a = -Math.PI / 2 - (k * Math.PI) / 2;
-    for (const off of [-0.17, 0.17]) {
-      lifts.push(box(0.05, BELT.lift, 0.05, redSteel, (BELT.radius + 0.05) * Math.cos(a) - off * Math.sin(a), BELT.lift / 2,
-                     (BELT.radius + 0.05) * Math.sin(a) + off * Math.cos(a), scene));
+  const lifts = [], rings = [];
+  const ringSteel = standard({ color: 0xe0701c, metalness: 0.55, roughness: 0.4 });
+  for (let k = 0; k < 4; k++) {  // an elevator behind each tower: posts, sprockets, chains and rings
+    const a = -Math.PI / 2 - (k * Math.PI) / 2, g = new T.Group();
+    g.position.set((BELT.radius + 0.05) * Math.cos(a), 0, (BELT.radius + 0.05) * Math.sin(a));
+    g.rotation.y = -Math.PI / 2 - a;  // x along the wall, z towards the middle
+    scene.add(g);
+    for (const x of [-0.17, 0.17]) {
+      box(0.06, BELT.lift + 0.2, 0.06, redSteel, x, (BELT.lift + 0.2) / 2, -0.03, g);
+      box(0.012, BELT.lift, 0.012, chain, x * 0.82, BELT.lift / 2 + 0.05, 0.02, g);
+      box(0.14, 0.025, 0.16, frameSteel, x, 0.012, -0.02, g);  // its foot plate
     }
+    for (const y of [0.55, 1.45, BELT.lift + 0.18]) box(0.4, 0.035, 0.035, redSteel, 0, y, -0.05, g);
+    for (const y of [0.16, BELT.lift + 0.06]) {
+      const shaft = mesh(new T.CylinderGeometry(0.018, 0.018, 0.42, 10), frameSteel, g);
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.set(0, y, 0.02);
+      for (const x of [-0.14, 0.14]) {  // a toothed sprocket
+        const wheel = new T.Group();
+        wheel.position.set(x, y, 0.02);
+        mesh(new T.CylinderGeometry(0.085, 0.085, 0.018, 20), frameSteel, wheel).rotation.z = Math.PI / 2;
+        for (let n = 0; n < 10; n++) {
+          const b = (n / 10) * Math.PI * 2;
+          box(0.016, 0.028, 0.028, frameSteel, 0, 0.095 * Math.cos(b), 0.095 * Math.sin(b), wheel).rotation.x = b;
+        }
+        g.add(wheel);
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      const ring = mesh(new T.TorusGeometry(0.1, 0.013, 8, 24), ringSteel, g);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.z = 0.09;
+      rings.push({ ring, i });
+    }
+    lifts.push(g);
   }
 
   // ---- stands and crowd ---------------------------------------------------------
@@ -390,6 +455,67 @@ function createViewGL(canvas) {
       returning.setMatrixAt(i, dummy.matrix);
     }
     slats.instanceMatrix.needsUpdate = returning.instanceMatrix.needsUpdate = true;
+    for (const { ring, i } of rings) ring.position.y = 0.16 + ((belt.travelled * 4 + i * 0.52) % (5 * 0.52));
+  }
+
+  // ---- effects: a streak behind a fast ball, and a window that bursts on a goal ----
+  const glowing = () => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending });
+  const trail = new T.InstancedMesh(new T.SphereGeometry(0.11, 12, 8), glowing(), 14);
+  const shards = new T.InstancedMesh(new T.BoxGeometry(0.17, 0.17, 0.008), glowing(), 80);
+  trail.frustumCulled = shards.frustumCulled = false;
+  trail.count = 0;
+  shards.visible = false;
+  scene.add(trail, shards);
+  const path = [];  // where the ball has just been, with the time
+  function streak(at, time) {
+    const last = path.at(-1);
+    // A new ball appears somewhere else: that jump is not a flight.
+    if (!at || at.held || (last && Math.hypot(at.x - last[0], at.z - last[2]) > 2)) path.length = 0;
+    if (at && !at.held) path.push([at.x, at.y, at.z, time]);
+    while (path.length && time - path[0][3] > 160) path.shift();
+    let n = 0;
+    if (path.length > 1) {
+      const [a, b] = [path[0], path.at(-1)];
+      const speed = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / Math.max(0.001, (b[3] - a[3]) / 1000);
+      if (speed > 3) {  // only a fast ball leaves one
+        for (let i = 0; n < 14; n++) {
+          const f = (n + 1) / 15, t = b[3] - f * (b[3] - a[3]);
+          while (i < path.length - 2 && path[i + 1][3] <= t) i++;
+          const [p, q] = [path[i], path[i + 1]], k = Math.min(1, Math.max(0, (t - p[3]) / Math.max(1, q[3] - p[3])));
+          dummy.position.set(p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.setScalar(1 - f * 0.75);
+          dummy.updateMatrix();
+          trail.setMatrixAt(n, dummy.matrix);
+          trail.setColorAt(n, tint.setRGB(0.55, 0.75, 1).multiplyScalar(0.5 * (1 - f)));
+        }
+      }
+    }
+    trail.count = n;
+    if (n) trail.instanceMatrix.needsUpdate = trail.instanceColor.needsUpdate = true;
+  }
+  // The pieces are placed from their age alone, so nothing has to be kept.
+  const piece = (i, n) => { const v = Math.sin(i * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); };
+  function burst(shatter) {
+    shards.visible = Boolean(shatter) && shatter.age < 1.1;
+    if (!shards.visible) return;
+    const { column, high: top, colour, age } = shatter, g = columns[column].g;
+    const [h0, h1] = LEVELS[top ? "high" : "low"];
+    shards.position.copy(g.position);
+    shards.rotation.copy(g.rotation);
+    const fade = Math.max(0, 1 - age / 1.1);
+    for (let i = 0; i < shards.count; i++) {
+      const x = (piece(i, 1) - 0.5) * (chord - 0.2), y = h0 + piece(i, 2) * (h1 - h0);
+      dummy.position.set(x + x * age * 1.4 + (piece(i, 3) - 0.5) * age,
+                         Math.max(0.02, y + (piece(i, 4) * 2.4 - 0.6) * age - 3.2 * age * age),
+                         0.08 + (piece(i, 5) * 2.6 - 0.5) * age);  // most of them fly into the pitch
+      dummy.rotation.set(age * 9 * piece(i, 6), age * 7 * piece(i, 7), age * 8 * piece(i, 8));
+      dummy.scale.set(0.5 + piece(i, 9), 0.5 + piece(i, 10), 1);
+      dummy.updateMatrix();
+      shards.setMatrixAt(i, dummy.matrix);
+      shards.setColorAt(i, tint.set(colour).multiplyScalar(fade * (i % 4 ? 1.8 : 3.6)));
+    }
+    shards.instanceMatrix.needsUpdate = shards.instanceColor.needsUpdate = true;
   }
 
   // ---- player ---------------------------------------------------------------------
@@ -473,22 +599,21 @@ function createViewGL(canvas) {
 
   function pose(state) {
     const { run, stride, kick } = state, swung = Math.sin(Math.PI * kick);
-    upper.position.y = 0.05 * run * Math.abs(Math.sin(stride));
-    for (const leg of legs) {
-      const phase = stride + (leg.side > 0 ? 0 : Math.PI), k = leg.side > 0 ? swung : 0;
-      const lift = run * Math.max(0, Math.sin(phase)), swing = run * Math.cos(phase);
-      const hip = [0, 0.93, leg.side * 0.11];
-      const foot = [0.36 * swing + 0.62 * k - 0.05 * lift, 0.09 + 0.26 * lift + 0.5 * k, leg.side * 0.13];
-      const knee = [(hip[0] + foot[0]) / 2 + 0.09 + 0.13 * lift - 0.04 * k,
-                    (hip[1] + foot[1]) / 2 + 0.02, leg.side * 0.125];
+    const { hipY, legs: now } = legPose(state);
+    upper.position.y = hipY - 0.93;  // the body rides on the hips
+    legs.forEach((leg, i) => {
+      const { across, toe } = now[i], z = leg.side;
+      const hip = [now[i].hip[0], now[i].hip[1], z * 0.11];
+      const knee = [now[i].knee[0], now[i].knee[1], z * 0.12];
+      const foot = [now[i].foot[0], now[i].foot[1], z * across];
       between(leg.thigh, hip, knee);
       between(leg.short, hip, knee, -0.04, 0.62);
       between(leg.shin, knee, foot);
       between(leg.band, knee, foot, 0.04, 0.13);
       leg.knee.position.set(...knee);
       leg.boot.position.set(foot[0], foot[1] - 0.03, foot[2]);
-      leg.boot.rotation.z = 0.7 * k - 0.6 * lift;
-    }
+      leg.boot.rotation.z = toe;
+    });
     for (const arm of arms) {
       const forward = run * Math.sin(stride + (arm.side > 0 ? Math.PI : 0));
       const shoulder = [0, 1.51, arm.side * 0.255];
@@ -573,10 +698,10 @@ function createViewGL(canvas) {
   function staging(on) {
     if (intro) intro.group.visible = on;
     for (const o of cutAway) o.visible = !on;
-    lifts[0].visible = lifts[1].visible = returning.visible = !on;
+    lifts[0].visible = returning.visible = !on;
   }
 
-  function draw({ player, pose: body, yaw, belt, ball: at, lit, outside, aimed }, width, time) {
+  function draw({ player, pose: body, yaw, belt, ball: at, lit, outside, aimed, shatter }, width, time) {
     resize(width);
     staging(false);
     if (bloom) bloom.threshold = 1.15;
@@ -594,6 +719,13 @@ function createViewGL(canvas) {
     runBelt(belt, (x, z) => depth(x, z) < VIEW.near);
     for (const g of glows.values()) g.glow.visible = false;
     for (const { cell, colour } of lit) light(cell.column, cell.high, colour);
+
+    // A shooter's wheels turn while its tower is lit.
+    for (const { cell, colour } of lit) {
+      if (cell.column % 7 || colour !== COLOURS.red) continue;
+      for (const { wheel, side } of spinning[(cell.column / 7) * 2 + (cell.high ? 2 : 1)]) wheel.rotation.y = (side * time) / 45;
+    }
+    burst(shatter);
 
     pose(body);
     figure.position.set(px, 0, pz);
@@ -613,10 +745,14 @@ function createViewGL(canvas) {
         if (moved > 1e-4 && moved < 1.5) ball.rotateOnWorldAxis(axis.set(dz, 0, -dx).normalize(), moved / 0.125);
       }
       lastBall = [bx, bz];
+      streak({ x: bx, y: ball.position.y, z: bz, held: at.held }, time);
       // See through the player when they would hide the ball.
       const side = (x, z) => ((z - camera.position.z) * fx - (x - camera.position.x) * fz) / depth(x, z);
       hiding = !at.held && depth(bx, bz) > VIEW.back && Math.abs(side(bx, bz) - side(px, pz)) < 0.45 / VIEW.back;
-    } else lastBall = null;
+    } else {
+      lastBall = null;
+      streak(null, time);
+    }
     for (const m of skins) {
       const transparent = hiding || Boolean(m.map);
       if (m.transparent !== transparent) m.needsUpdate = true;
@@ -657,6 +793,8 @@ function createViewGL(canvas) {
     figure.rotation.y = -state.face;
     figureShadow.position.set(0, figureShadow.position.y, 0);
     offside.visible = ball.visible = ballShadow.visible = false;
+    streak(null, 0);
+    burst(null);
     for (const m of skins) {
       if (m.transparent !== Boolean(m.map)) m.needsUpdate = true;
       m.transparent = Boolean(m.map);
