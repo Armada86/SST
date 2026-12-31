@@ -129,7 +129,7 @@ def test_the_players_feet_do_not_slide_and_the_legs_keep_their_length():
     for (const side of [0, 1]) {
       let held = null;
       for (let body = 0; body < 3; body += 0.01) {  // walking forwards at full pace
-        const stride = (body / 1.5) * Math.PI * 2, leg = legPose({ run: 1, stride, kick: 1 }).legs[side];
+        const stride = (body / CYCLE) * Math.PI * 2, leg = legPose({ run: 1, stride, kick: 1 }).legs[side];
         for (const [a, b] of [[leg.hip, leg.knee], [leg.knee, leg.foot]]) {
           out.bone = Math.max(out.bone, Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.43));
         }

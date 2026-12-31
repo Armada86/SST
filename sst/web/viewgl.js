@@ -540,7 +540,7 @@ function createViewGL(canvas) {
   const shoulders = ballJoint(0.235, kit.white, upper);
   shoulders.position.y = 1.53;
   shoulders.scale.set(0.62, 0.34, 1.12);
-  const hips = mesh(new T.CylinderGeometry(0.19, 0.2, 0.2, 20), kit.black, upper);
+  const hips = mesh(new T.CylinderGeometry(0.196, 0.205, 0.2, 24), kit.black, upper);
   hips.position.y = 0.94;
   hips.scale.x = 0.66;
   const up = new T.Vector3(0, 1, 0), va = new T.Vector3(), vb = new T.Vector3();
@@ -600,7 +600,9 @@ function createViewGL(canvas) {
   function pose(state) {
     const { run, stride, kick } = state, swung = Math.sin(Math.PI * kick);
     const { hipY, legs: now } = legPose(state);
-    upper.position.y = hipY - 0.93;  // the body rides on the hips
+    const lean = 0.22 * run;  // into the sprint, bending at the hips
+    upper.rotation.z = -lean;
+    upper.position.set(-0.93 * Math.sin(lean), hipY - 0.93 * Math.cos(lean), 0);
     legs.forEach((leg, i) => {
       const { across, toe } = now[i], z = leg.side;
       const hip = [now[i].hip[0], now[i].hip[1], z * 0.11];
@@ -615,11 +617,14 @@ function createViewGL(canvas) {
       leg.boot.rotation.z = toe;
     });
     for (const arm of arms) {
-      const forward = run * Math.sin(stride + (arm.side > 0 ? Math.PI : 0));
+      // Each arm drives opposite to its leg, with the elbow bent.
+      const drive = -arm.side * run * Math.cos(stride), bend = 0.15 + 1.45 * run;
+      const a = drive * (drive > 0 ? 0.8 : 1.05), b = a + bend;
       const shoulder = [0, 1.51, arm.side * 0.255];
-      const elbow = [0.17 * forward, 1.21 + 0.04 * run + 0.08 * swung, arm.side * (0.34 + 0.02 * run + 0.16 * swung)];
-      const hand = [0.34 * forward + 0.1 * run, 0.93 + 0.17 * run + 0.1 * forward + 0.24 * swung,
-                    arm.side * (0.37 + 0.34 * swung)];
+      const elbow = [0.3 * Math.sin(a), 1.51 - 0.3 * Math.cos(a) + 0.08 * swung,
+                     arm.side * (0.34 + 0.16 * swung)];
+      const hand = [elbow[0] + 0.27 * Math.sin(b), elbow[1] - 0.27 * Math.cos(b) + 0.16 * swung,
+                    arm.side * (0.37 - 0.07 * run + 0.34 * swung)];
       between(arm.upperArm, shoulder, elbow);
       between(arm.sleeve, shoulder, elbow, -0.06, 0.6);
       between(arm.cuff, shoulder, elbow, 0.52, 0.64);

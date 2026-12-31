@@ -3,7 +3,7 @@
 const SIZE = 800, MID = SIZE / 2;
 const PITCH = 290, RING = 50, CIRCLE = PITCH * 0.326;  // as on the real pitch
 const COLUMN = (Math.PI * 2) / 28;
-const REACH = CIRCLE * 0.2, WALK = CIRCLE * 1.8, KICK_SECONDS = 0.45;
+const REACH = CIRCLE * 0.2, WALK = CIRCLE * 2.2, KICK_SECONDS = 0.45;
 const WINDUP = 0.13;  // the ball leaves when the swinging foot reaches it
 const PASS_SECONDS = { 1: 2.2, 2: 1.8, 3: 1.4, 4: 1.1 };
 const COLOURS = { green: "#22e04a", purple: "#b04cff", red: "#ff3b30", white: "#ffffff" };
@@ -202,7 +202,7 @@ function createGame(root, data, send) {
     const covered = dist(player, from);
     const pace = dt ? Math.min(1, covered / (WALK * dt)) : 0;
     pose.run += (pace - pose.run) * Math.min(1, dt * 12);
-    pose.stride += (covered / METRE() / 1.5) * Math.PI * 2;  // 1.5 m per two steps
+    pose.stride += (covered / METRE() / CYCLE) * Math.PI * 2;
     pose.kick = Math.min(1, pose.kick + dt / SWING_SECONDS);
   }
 
