@@ -112,7 +112,7 @@ function createViewGL(canvas) {
   })), 0);
   flat(mesh(new T.CircleGeometry(40, 64), standard({ color: 0x10261a, roughness: 1 })), -0.03);
   // Turf runs on outside the windows, to the channel at the net.
-  flat(mesh(new T.RingGeometry(wall, BELT.radius - 0.2, 128), standard({ color: 0x236b2d, roughness: 0.95 })), -0.005);
+  flat(mesh(new T.RingGeometry(wall, BELT.radius - 0.075, 160), standard({ color: 0x236b2d, roughness: 0.95 })), -0.005);
   const circle = CIRCLE / METRE();
   flat(mesh(new T.RingGeometry(circle - 0.05, circle + 0.05, 96),
             standard({ color: 0xcfd8cf, roughness: 0.9 })), 0.012);
@@ -182,8 +182,26 @@ function createViewGL(canvas) {
     const metal = standard({ color: 0xd5dde3, metalness: 0.85, roughness: 0.9, roughnessMap: brushed });
     const white = standard({ color: 0xd9dee2, roughness: 0.6, metalness: 0.05 });
     for (const x of [-chord / 2, chord / 2]) box(0.045, 3.6, 0.09, metal, x, 1.8, 0, g);
-    const sensor = standard({ color: 0xe3ad10, roughness: 0.45 });  // the goal sensors, behind the posts
-    for (const x of [-chord / 2 + 0.05, chord / 2 - 0.05]) box(0.04, 2.86, 0.04, sensor, x, 1.6, -0.075, g);
+    // The laser beams, fitted behind the posts as on the machine: a yellow bar
+    // with a black stripe on each side of the window, low and high, on white
+    // brackets, with a white box between them at the middle rail.
+    const sensor = standard({ color: 0xe6ae0a, roughness: 0.4, metalness: 0.2 });
+    const black = standard({ color: 0x14130f, roughness: 0.5 });
+    const fitting = standard({ color: 0xeef0f2, roughness: 0.45, metalness: 0.1 });
+    for (const side of [-1, 1]) {
+      const x = side * (chord / 2 - 0.066);
+      for (const [y0, y1] of [[0.13, 1.51], [1.67, 3.01]]) {
+        const y = (y0 + y1) / 2, long = y1 - y0;
+        box(0.068, long, 0.045, sensor, x, y, -0.09, g);
+        for (const z of [-0.0665, -0.1135]) box(0.021, long - 0.05, 0.004, black, x, y, z, g);
+        for (const [end, way] of [[y0, 1], [y1, -1]]) {
+          box(0.07, 0.022, 0.047, black, x, end, -0.09, g);                 // end cap
+          box(0.078, 0.085, 0.062, fitting, x, end + way * 0.06, -0.09, g);  // bracket
+          for (const dy of [-0.02, 0.02]) box(0.018, 0.018, 0.068, black, x, end + way * 0.06 + dy, -0.09, g);
+        }
+      }
+      box(0.085, 0.25, 0.085, fitting, side * (chord / 2 - 0.035), 1.59, -0.08, g);
+    }
     for (const y of [0.11, 1.59, 3.08]) box(chord, 0.075, 0.09, metal, 0, y, 0, g);
     const boltMetal = standard({ color: 0x8d979e, metalness: 0.95, roughness: 0.35 });
     const joints = [];
@@ -268,7 +286,7 @@ function createViewGL(canvas) {
 
   // ---- outer frame and net -----------------------------------------------------
   const netMap = texture(256, 256, (ctx) => {
-    ctx.strokeStyle = "rgba(235,242,238,.8)"; ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(70,165,105,.9)"; ctx.lineWidth = 2.5;
     for (let i = 0; i <= 8; i++) {
       const p = (i * 256) / 8;
       ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 256); ctx.moveTo(0, p); ctx.lineTo(256, p); ctx.stroke();
@@ -281,20 +299,46 @@ function createViewGL(canvas) {
     const g = new T.Group();
     g.position.set(r * Math.cos(a), 0, r * Math.sin(a));
     g.rotation.y = -Math.PI / 2 - a;
-    decal(netMap, span, FRAME.height, g, { side: T.DoubleSide, opacity: 0.32 }).position.y = FRAME.height / 2;
+    decal(netMap, span, FRAME.height, g, { side: T.DoubleSide, opacity: 0.45 }).position.y = FRAME.height / 2;
     box(span, 0.06, 0.06, frameSteel, 0, FRAME.height, 0, g);
     box(0.06, FRAME.height, 0.06, frameSteel, -span / 2, FRAME.height / 2, 0, g);
     scene.add(g);
     return g;
   });
 
-  // ---- ball return conveyor ------------------------------------------------------
+  // ---- ball return ------------------------------------------------------------
+  // As on the machine: the balls run in a slot between a strip of turf and a
+  // paved kerb, held in by a low wire fence at the foot of the net.
   const chain = standard({ color: 0x252c31, metalness: 0.7, roughness: 0.55 });
-  flat(mesh(new T.RingGeometry(BELT.radius - 0.2, BELT.radius + 0.2, 128), chain), 0.015);
-  for (const radius of [BELT.radius - 0.22, BELT.radius + 0.22]) {
-    flat(mesh(new T.TorusGeometry(radius, 0.022, 6, 160), frameSteel), 0.05);
-  }
-  const slats = new T.InstancedMesh(new T.BoxGeometry(0.38, 0.02, 0.06), frameSteel, 240);
+  const dark = standard({ color: 0x10130f, roughness: 0.9 });
+  flat(mesh(new T.RingGeometry(BELT.radius - 0.075, BELT.radius + 0.075, 160), dark), 0.004);
+  flat(mesh(new T.RingGeometry(wall + 0.05, wall + 0.075, 128), dark), 0.002);  // the seam in the turf
+  const slats = new T.InstancedMesh(new T.BoxGeometry(0.12, 0.006, 0.025),
+                                    standard({ color: 0x2b302c, roughness: 0.8 }), 240);
+  const paver = standard({ color: 0xa79a92, roughness: 0.95, normalMap: normals(grain, 128, 128, 1.5, [2, 2]) });
+  const KERB = BELT.radius + 0.19, FENCE = BELT.radius + 0.27;
+  const pavers = new T.InstancedMesh(new T.BoxGeometry(0.215, 0.05, 0.22), paver, 252);
+  const clips = new T.InstancedMesh(new T.BoxGeometry(0.075, 0.05, 0.05), frameSteel, 126);
+  const lay = (instances, radius, y) => {
+    for (let i = 0; i < instances.count; i++) {
+      const a = (i / instances.count) * Math.PI * 2;
+      dummy.position.set(radius * Math.cos(a), y, radius * Math.sin(a));
+      dummy.rotation.set(0, -a - Math.PI / 2, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      instances.setMatrixAt(i, dummy.matrix);
+    }
+    scene.add(instances);
+  };
+  lay(pavers, KERB, 0.025);
+  lay(clips, FENCE - 0.05, 0.075);
+  const wire = texture(64, 64, (ctx) => {  // diamond wire mesh
+    ctx.strokeStyle = "#5f8a6c"; ctx.lineWidth = 5;
+    for (const [a, b] of [[0, 64], [64, 0]]) { ctx.beginPath(); ctx.moveTo(0, a); ctx.lineTo(64, b); ctx.stroke(); }
+  }, { repeat: [420, 4] });
+  mesh(new T.CylinderGeometry(FENCE, FENCE, 0.52, 160, 1, true),
+       new T.MeshBasicMaterial({ map: wire, transparent: true, side: T.DoubleSide, depthWrite: false })).position.y = 0.31;
+  for (const y of [0.3, 0.57]) flat(mesh(new T.TorusGeometry(FENCE, 0.014, 6, 160), frameSteel), y);
   const redSteel = standard({ color: 0x7e3a2c, metalness: 0.45, roughness: 0.5 });
   const lifts = [], rings = [];
   const ringSteel = standard({ color: 0xe0701c, metalness: 0.55, roughness: 0.4 });
@@ -439,7 +483,7 @@ function createViewGL(canvas) {
   function runBelt(belt, hidden) {
     for (let i = 0; i < slats.count; i++) {
       const a = (i / slats.count) * Math.PI * 2 + belt.travelled;
-      dummy.position.set(BELT.radius * Math.cos(a), 0.03, BELT.radius * Math.sin(a));
+      dummy.position.set(BELT.radius * Math.cos(a), 0.008, BELT.radius * Math.sin(a));
       dummy.rotation.set(0, -a, 0);
       dummy.scale.setScalar(hidden(dummy.position.x, dummy.position.z) ? 0 : 1);
       dummy.updateMatrix();

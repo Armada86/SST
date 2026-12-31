@@ -186,12 +186,14 @@ function createView3D(ctx) {
         cord(at(FRAME.radius, c, 0), at(FRAME.radius, c, FRAME.height));
       }
     }
-    ctx.strokeStyle = "rgba(225,235,230,.3)";
+    ctx.strokeStyle = "rgba(90,180,120,.4)";
     ctx.lineWidth = 1;
     ctx.stroke();
-    for (const [radius, colour, width] of [[BELT.radius - 0.2, "#8b979f", 3], [BELT.radius + 0.2, "#8b979f", 3]]) {
+    // The slot the balls run in, its paved kerb and the fence behind.
+    for (const [radius, h, colour, width] of [[BELT.radius, 0, "#141a14", 6], [BELT.radius + 0.19, 0.04, "#a79a92", 5],
+                                              [BELT.radius + 0.27, 0.3, "#5f8a6c", 2], [BELT.radius + 0.27, 0.56, "#9aa7b0", 2]]) {
       ctx.beginPath();
-      for (let i = 0; i < 96; i++) cord(at(radius, (i / 96) * Math.PI * 2, 0.04), at(radius, ((i + 1) / 96) * Math.PI * 2, 0.04));
+      for (let i = 0; i < 96; i++) cord(at(radius, (i / 96) * Math.PI * 2, h), at(radius, ((i + 1) / 96) * Math.PI * 2, h));
       ctx.strokeStyle = colour;
       ctx.lineWidth = width;
       ctx.stroke();
@@ -225,6 +227,26 @@ function createView3D(ctx) {
       ctx.strokeText(text, x, y);
     }
     ctx.fillText(text, x, y);
+  }
+
+  // The laser beams down both sides of a window: yellow with a black stripe.
+  function beams(column) {
+    const a = angleOf(column);
+    for (const side of [-1, 1]) {
+      const p = polar(PITCH, a + side * (COLUMN / 2 - 0.009));
+      for (const [y0, y1] of [[0.13, 1.51], [1.67, 3.01]]) {
+        const [from, to] = [toCamera(p.x, p.y, y0), toCamera(p.x, p.y, y1)];
+        if (from[2] < VIEW.near || to[2] < VIEW.near) continue;
+        for (const [colour, size] of [["#e6ae0a", 0.05], ["#14130f", 0.012]]) {
+          ctx.beginPath();
+          ctx.moveTo(...project(from));
+          ctx.lineTo(...project(to));
+          ctx.strokeStyle = colour;
+          ctx.lineWidth = Math.max(0.6, (VIEW.focal * size) / from[2]);
+          ctx.stroke();
+        }
+      }
+    }
   }
 
   // The club's logo on the board above each tower, in line with the sponsors.
@@ -307,6 +329,7 @@ function createView3D(ctx) {
         ctx.fillStyle = back;
         ctx.fill();
         ctx.stroke();
+        if (!tower) beams(column);
         if (tower) crest(column, (LEVELS.high[1] + WALL_TOP) / 2 + 0.02);
         if (name) label(name, column, (LEVELS.high[1] + WALL_TOP) / 2 + 0.02, ink, name.length > 7 ? 0.16 : 0.26);
       }

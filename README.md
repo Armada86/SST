@@ -23,8 +23,10 @@ player steps across to trap it.
 - The player's knees and feet are worked out from where the feet must be
   (`sst/web/legs.js`); the shooters' wheels, motors and bolts are built in
   `sst/web/parts.js`.
-- Behind the wall, a net hangs on the outer frame and a conveyor carries balls
-  back to any tower that is not full (`sst/web/conveyor.js`, for show only).
+- Behind the wall, balls run in a slot between the turf and a paved kerb, with
+  a low wire fence and a net behind, back to any tower that is not full
+  (`sst/web/conveyor.js`, for show only). Yellow laser beams with a black
+  stripe are fitted behind each window's posts, as on the machine.
 - A round opens with a ten-second animation (`sst/web/intro.js`) that follows
   one ball round the machine, from a kick to the next pass. The advertising
   boards show brand names listed in `ADS` in `sst/web/view3d.js`; showing a
