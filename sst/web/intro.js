@@ -178,11 +178,11 @@ function createIntro(T, ballMaterial, wall) {
   const hero = () => arriving.find((a) => a.hero).mesh;
 
   // The ring conveyor round the machine brings a ball to each rising ring.
-  const speed = 2.4;                         // metres a second
+  const speed = 1.2;                         // metres a second
   const reach = Math.asin(lift.z / BELT.radius);  // the angle of the elevator
-  const onBeltAt = (seconds) => local(around(reach - (seconds * speed) / BELT.radius, BELT.radius, 0.13));
-  const catchAt = 0.06, caught = catchAt - lift.bottom;
-  const period = gap / lift.speed;
+  const onBeltAt = (seconds) => local(around(reach - (seconds * speed) / BELT.radius, BELT.radius, BELT.rest));
+  const catchAt = BELT.rest - 0.07, caught = catchAt - lift.bottom;
+  const period = (2 * gap) / lift.speed;     // a ball for every other ring
   const heroCatch = 3.7;                     // when the kicked ball reaches the elevator
   const release = straight + bend * 0.62;    // where a ball leaves its ring
   const ride = (release - caught) / lift.speed;
@@ -235,8 +235,8 @@ function createIntro(T, ballMaterial, wall) {
   const views = [
     [0, [1.5, 13.5, 9], [-0.6, 0, -2.5]],
     [1.2, [0.6, 8.6, 1.6], [-2.2, 0.3, -5.8]],
-    [2.2, around(-0.56, 10.1, 2.5), around(-0.32, 8.3, 0.15)],
-    [3.3, around(-0.26, 10.6, 2.3), around(0.0, 8.35, 0.25)],
+    [2.2, around(-0.35, 10.1, 2.5), around(-0.11, 8.3, 0.15)],
+    [3.3, around(-0.2, 10.6, 2.3), around(0.06, 8.35, 0.25)],
     [3.95, world(3.5, 1.7, 2.9), world(1.3, 0.5, 0.55)],
     [4.5, world(3.5, 2.0, 3.0), world(1.25, 0.9, 0.55)],
     [5.4, world(2.9, 4.3, 2.9), world(1.05, 2.95, 0.3)],
@@ -267,12 +267,12 @@ function createIntro(T, ballMaterial, wall) {
     for (const a of arriving) {
       const since = t - a.at, m = a.mesh;
       if (a.hero && t < landAt) kicked(m, t, onBeltAt(a.at - landAt));
-      else if (since < -fall) {  // coming round on the conveyor
-        place(m, onBeltAt(-since), t * 10);
+      else if (since < -fall) {  // sitting on the conveyor as it comes round
+        place(m, onBeltAt(-since), 0);
         m.visible = -since * speed < 12;
       } else if (since < 0) {  // off it and into the ring rising below
         const f = 1 + since / fall;
-        place(m, mix3(onBeltAt(fall), [lift.up, catchAt + 0.07, lift.z], f), t * 10);
+        place(m, mix3(onBeltAt(fall), [lift.up, catchAt + 0.07, lift.z], f), 0);
       } else if (since < ride) {  // carried up in its ring
         const [x, y] = onLoop(caught + since * lift.speed);
         place(m, [x, y + 0.07, lift.z], 0);
@@ -291,7 +291,7 @@ function createIntro(T, ballMaterial, wall) {
         }
       }
     }
-    for (const p of passing) place(p.mesh, local(around(p.angle + (t * speed) / BELT.radius, BELT.radius, 0.13)), t * 10);
+    for (const p of passing) place(p.mesh, local(around(p.angle + (t * speed) / BELT.radius, BELT.radius, BELT.rest)), 0);
     // The stored balls move along once the lowest of them leaves for the chute.
     for (const b of stored) {
       const s = b.s + ds * smooth(clamp((t - shot.at + 0.4) / 0.35));

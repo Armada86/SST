@@ -26,7 +26,7 @@ player steps across to trap it.
 - After the last ball, "Round finished" appears with the score while the camera
   climbs over the machine and circles it, with confetti if you scored. Done returns to the round setup.
   A round that is stopped early ends without it.
-- Behind the wall, balls run in a slot between the turf and a paved kerb, with
+- Behind the wall, balls sit on a paved conveyor that carries them round, with
   a low wire fence and a net behind, back to any tower that is not full
   (`sst/web/conveyor.js`, for show only). Yellow laser beams with a black
   stripe are fitted behind each window's posts, as on the machine.

@@ -112,7 +112,7 @@ function createViewGL(canvas) {
   })), 0);
   flat(mesh(new T.CircleGeometry(40, 64), standard({ color: 0x10261a, roughness: 1 })), -0.03);
   // Turf runs on outside the windows, to the channel at the net.
-  flat(mesh(new T.RingGeometry(wall, BELT.radius - 0.075, 160), standard({ color: 0x236b2d, roughness: 0.95 })), -0.005);
+  flat(mesh(new T.RingGeometry(wall, BELT.radius - 0.14, 160), standard({ color: 0x236b2d, roughness: 0.95 })), -0.005);
   const circle = CIRCLE / METRE();
   flat(mesh(new T.RingGeometry(circle - 0.05, circle + 0.05, 96),
             standard({ color: 0xcfd8cf, roughness: 0.9 })), 0.012);
@@ -307,17 +307,16 @@ function createViewGL(canvas) {
   });
 
   // ---- ball return ------------------------------------------------------------
-  // As on the machine: the balls run in a slot between a strip of turf and a
-  // paved kerb, held in by a low wire fence at the foot of the net.
+  // The conveyor: a ring of paved segments that moves and carries the balls
+  // sitting on it, held in by a low wire fence at the foot of the net.
   const chain = standard({ color: 0x252c31, metalness: 0.7, roughness: 0.55 });
   const dark = standard({ color: 0x10130f, roughness: 0.9 });
-  flat(mesh(new T.RingGeometry(BELT.radius - 0.075, BELT.radius + 0.075, 160), dark), 0.004);
+  flat(mesh(new T.RingGeometry(BELT.radius - 0.14, BELT.radius + 0.14, 160), dark), 0.004);
   flat(mesh(new T.RingGeometry(wall + 0.05, wall + 0.075, 128), dark), 0.002);  // the seam in the turf
-  const slats = new T.InstancedMesh(new T.BoxGeometry(0.12, 0.006, 0.025),
-                                    standard({ color: 0x2b302c, roughness: 0.8 }), 240);
-  const paver = standard({ color: 0xa79a92, roughness: 0.95, normalMap: normals(grain, 128, 128, 1.5, [2, 2]) });
-  const KERB = BELT.radius + 0.19, FENCE = BELT.radius + 0.27;
-  const pavers = new T.InstancedMesh(new T.BoxGeometry(0.215, 0.05, 0.22), paver, 252);
+  const paver = standard({ color: 0xffffff, roughness: 0.95, normalMap: normals(grain, 128, 128, 1.5, [2, 2]) });
+  const slats = new T.InstancedMesh(new T.BoxGeometry(0.195, BELT.top, 0.28), paver, 240);
+  for (let i = 0; i < slats.count; i++) slats.setColorAt(i, tint.set(i % 2 ? 0xa79a92 : 0x7f736c));
+  const FENCE = BELT.radius + 0.2;
   const clips = new T.InstancedMesh(new T.BoxGeometry(0.075, 0.05, 0.05), frameSteel, 126);
   const lay = (instances, radius, y) => {
     for (let i = 0; i < instances.count; i++) {
@@ -330,8 +329,7 @@ function createViewGL(canvas) {
     }
     scene.add(instances);
   };
-  lay(pavers, KERB, 0.025);
-  lay(clips, FENCE - 0.05, 0.075);
+  lay(clips, FENCE - 0.035, 0.075);
   const wire = texture(64, 64, (ctx) => {  // diamond wire mesh
     ctx.strokeStyle = "#5f8a6c"; ctx.lineWidth = 5;
     for (const [a, b] of [[0, 64], [64, 0]]) { ctx.beginPath(); ctx.moveTo(0, a); ctx.lineTo(64, b); ctx.stroke(); }
@@ -483,8 +481,8 @@ function createViewGL(canvas) {
   function runBelt(belt, hidden) {
     for (let i = 0; i < slats.count; i++) {
       const a = (i / slats.count) * Math.PI * 2 + belt.travelled;
-      dummy.position.set(BELT.radius * Math.cos(a), 0.008, BELT.radius * Math.sin(a));
-      dummy.rotation.set(0, -a, 0);
+      dummy.position.set(BELT.radius * Math.cos(a), BELT.top / 2, BELT.radius * Math.sin(a));
+      dummy.rotation.set(0, -a - Math.PI / 2, 0);
       dummy.scale.setScalar(hidden(dummy.position.x, dummy.position.z) ? 0 : 1);
       dummy.updateMatrix();
       slats.setMatrixAt(i, dummy.matrix);
@@ -499,7 +497,7 @@ function createViewGL(canvas) {
       returning.setMatrixAt(i, dummy.matrix);
     }
     slats.instanceMatrix.needsUpdate = returning.instanceMatrix.needsUpdate = true;
-    for (const { ring, i } of rings) ring.position.y = 0.16 + ((belt.travelled * 4 + i * 0.52) % (5 * 0.52));
+    for (const { ring, i } of rings) ring.position.y = 0.16 + ((belt.travelled * 8 + i * 0.52) % (5 * 0.52));
   }
 
   // ---- effects: a streak behind a fast ball, and a window that bursts on a goal ----

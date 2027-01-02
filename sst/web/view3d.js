@@ -190,14 +190,23 @@ function createView3D(ctx) {
     ctx.lineWidth = 1;
     ctx.stroke();
     // The slot the balls run in, its paved kerb and the fence behind.
-    for (const [radius, h, colour, width] of [[BELT.radius, 0, "#141a14", 6], [BELT.radius + 0.19, 0.04, "#a79a92", 5],
-                                              [BELT.radius + 0.27, 0.3, "#5f8a6c", 2], [BELT.radius + 0.27, 0.56, "#9aa7b0", 2]]) {
+    for (const [radius, h, colour, width] of [[BELT.radius, BELT.top, "#a79a92", 7],
+                                              [BELT.radius + 0.2, 0.3, "#5f8a6c", 2], [BELT.radius + 0.2, 0.56, "#9aa7b0", 2]]) {
       ctx.beginPath();
       for (let i = 0; i < 96; i++) cord(at(radius, (i / 96) * Math.PI * 2, h), at(radius, ((i + 1) / 96) * Math.PI * 2, h));
       ctx.strokeStyle = colour;
       ctx.lineWidth = width;
       ctx.stroke();
     }
+    // The joints in the conveyor, moving with the balls it carries.
+    ctx.beginPath();
+    for (let i = 0; i < 96; i++) {
+      const a = (i / 96) * Math.PI * 2 + belt.travelled;
+      cord(at(BELT.radius - 0.14, a, BELT.top), at(BELT.radius + 0.14, a, BELT.top));
+    }
+    ctx.strokeStyle = "#4e4641";
+    ctx.lineWidth = 2;
+    ctx.stroke();
     for (const ball of belt.balls) {
       const c = at(ball.radius, ball.angle, ball.h);
       if (!ahead(c)) continue;
